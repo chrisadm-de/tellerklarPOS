@@ -38,6 +38,7 @@ run('offline sync: server and local install (e2e)', () => {
   const hooks = { down: false, dropPushAt: 0, pushes: 0 };
   let ownerId: string;
   let n = 0;
+  let allowedHostsBefore: string | undefined;
 
   const mkOrder = (p: PrismaService, notes?: string) =>
     p.order.create({
@@ -133,10 +134,17 @@ run('offline sync: server and local install (e2e)', () => {
     });
     await new Promise<void>((r) => shim.listen(0, '127.0.0.1', r));
     const port = (shim.address() as any).port;
+    // assertSyncUrl (the SSRF guard from the same change) refuses plain http
+    // unless the exact origin is named by the operator. This loopback shim is
+    // that operator case: name it verbatim instead of weakening the guard.
+    allowedHostsBefore = process.env.SYNC_ALLOWED_HOSTS;
+    process.env.SYNC_ALLOWED_HOSTS = `http://127.0.0.1:${port}`;
     await client.enable(`http://127.0.0.1:${port}`, KEY, 'adopt');
   });
 
   afterAll(async () => {
+    if (allowedHostsBefore === undefined) delete process.env.SYNC_ALLOWED_HOSTS;
+    else process.env.SYNC_ALLOWED_HOSTS = allowedHostsBefore;
     shim?.close();
     await A?.$disconnect();
     await B?.$disconnect();
