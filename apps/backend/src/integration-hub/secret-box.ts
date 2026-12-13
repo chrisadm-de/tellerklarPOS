@@ -96,9 +96,15 @@ export function openStored(stored: string, context: string): string {
   if (!stored.startsWith(`${VERSION}.`)) return stored;
   try {
     return decryptSecret(stored, context);
-  } catch {
-    // Not one of ours (a legacy plaintext that happens to start with "v1.").
-    return stored;
+  } catch (e) {
+    // A sealed value that fails to decrypt is NOT a legacy plaintext: it is
+    // either a wrong sealing key (rotated SECRET_KEY) or corrupt data, and
+    // returning the literal ciphertext would send "v1.…" downstream as an
+    // API key / webhook secret. Fail loudly instead; legacy plaintext values
+    // never carry the version prefix and are handled by the branch above.
+    throw new Error(
+      `Stored secret in "${context}" could not be decrypted — the sealing key likely changed. Re-enter the credential. ${(e instanceof Error ? e.message : String(e)).slice(0, 120)}`,
+    );
   }
 }
 

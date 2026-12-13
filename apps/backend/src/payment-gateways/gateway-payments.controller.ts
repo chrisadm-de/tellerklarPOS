@@ -17,6 +17,9 @@ import { Throttle } from '@nestjs/throttler';
 import type { SessionUser } from '@tellerklar-restaurant/types';
 import type { Request } from 'express';
 import { z } from 'zod';
+
+const twoDecimals = (v: number) =>
+  Number.isFinite(v) && Math.abs(v * 100 - Math.round(v * 100)) < 1e-6;
 import { AuditAction } from '../audit/audit-action';
 import { Auth } from '../common/decorators/auth.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -47,7 +50,14 @@ const resolveRefundSchema = z.object({
 });
 
 const refundSchema = z.object({
-  amount: z.coerce.number().positive(),
+  // Order totals are Decimal(12,2); a 3+-decimal refund amount would be
+  // rejected by the book anyway, and toMinor() assumes 2 decimals — bound
+  // both to the same scale up front.
+  amount: z.coerce
+    .number()
+    .positive()
+    .refine(twoDecimals, 'At most 2 decimals')
+    .max(1_000_000),
   reason: z.string().trim().max(200).optional(),
   returnedItems: z
     .array(

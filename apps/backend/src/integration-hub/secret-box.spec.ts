@@ -1,6 +1,7 @@
 import {
   decryptSecret,
   encryptSecret,
+  isSealed,
   openStored,
   sealStored,
 } from './secret-box';
@@ -62,8 +63,19 @@ describe('secret-box', () => {
     const sealed = sealStored('s3-secret', 'ctx');
     expect(sealed).not.toContain('s3-secret');
     expect(openStored(sealed, 'ctx')).toBe('s3-secret');
-    expect(openStored('v1.not.really.sealed', 'ctx')).toBe(
-      'v1.not.really.sealed',
-    );
+  });
+
+  // openStored must never hand back the literal ciphertext: a stored value
+  // carrying the sealed prefix is either decryptable or broken (rotated
+  // sealing key) — returning "v1.…" would flow downstream as an API key or
+  // webhook secret.
+  it('openStored throws on a prefixed value it cannot decrypt', () => {
+    const good = sealStored('s3-secret', 'ctx');
+    // Corrupt the ciphertext but keep the seal format (v1.<iv>.<tag>.<ct>).
+    const parts = good.split('.');
+    parts[3] = Buffer.from('tampered-payload').toString('base64');
+    const corrupt = parts.join('.');
+    expect(isSealed(corrupt)).toBe(true);
+    expect(() => openStored(corrupt, 'ctx')).toThrow(/could not be decrypted/);
   });
 });
