@@ -51,8 +51,12 @@ export class InvoicesService {
    */
   async create(dto: CreateInvoiceDto): Promise<InvoiceDto> {
     // Billing data must exist before an invoice can carry it.
-    const customer = await this.prisma.customer.findUnique({
-      where: { id: dto.customerId },
+    // Same tenant guard as updateCustomerBilling(): the requester only holds
+    // invoices.manage on dto.branchId, so the customer must belong to that
+    // branch too — a bare id lookup would snapshot another tenant's billing
+    // data into a foreign invoice.
+    const customer = await this.prisma.customer.findFirst({
+      where: { id: dto.customerId, branchId: dto.branchId },
       select: {
         id: true,
         name: true,

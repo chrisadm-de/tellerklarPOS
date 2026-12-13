@@ -310,6 +310,25 @@ describe('billing scenarios from the field (350 / 300 / 400, 500 less 50)', () =
     expect(s.fullyPaid).toBe(true);
   });
 
+  it('change on an over-tendered cash line survives when excess zeroes another line', () => {
+    // Guest hands 50 for a 10 line (change 40) plus a 50 line on a 10 bill.
+    // The excess reduces the untendered 50 line to 0 and that line drops out
+    // of the kept payments. The guest handed 100 in total against a 10 bill,
+    // so the till owes 90 in change: 40 from the tendered line plus the 50
+    // that was absorbed as excess from the second line. The buggy code
+    // reported only 40 because the dropped line's change vanished.
+    const s = settlePayments({
+      balance: 10,
+      payments: [
+        { method: 'CASH', amount: 10, tendered: 50 },
+        { method: 'CASH', amount: 50 },
+      ],
+    });
+    expect(s.fullyPaid).toBe(true);
+    expect(s.balanceAfter).toBe(0);
+    expect(s.changeDue).toBe(90);
+  });
+
   it('second part-payment settles only what is left', () => {
     const s = settlePayments({
       balance: 50,

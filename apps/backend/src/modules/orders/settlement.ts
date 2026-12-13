@@ -248,7 +248,11 @@ export function settlePayments(args: {
     payments: kept,
     paidNow,
     balanceAfter: Math.max(balanceAfter, 0),
-    changeDue: round2(kept.reduce((sum, l) => sum + (l.changeGiven ?? 0), 0)),
+    // Change sums over ALL cash lines, not just the kept ones: a line whose
+    // applied amount was reduced to 0 (its whole amount absorbed as excess)
+    // still handed over cash that the till owes back as change. Filtering by
+    // `kept` silently discarded that change.
+    changeDue: round2(lines.reduce((sum, l) => sum + (l.changeGiven ?? 0), 0)),
     fullyPaid,
   };
 }
