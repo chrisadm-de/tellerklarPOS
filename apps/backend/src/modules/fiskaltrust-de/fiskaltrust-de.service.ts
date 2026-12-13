@@ -63,6 +63,7 @@ import {
   payItemCaseFor,
   payMethodLabelFor,
 } from './fiskaltrust-de.constants';
+import { assertFtUrl } from './ft-url-guard';
 
 type Tx = Prisma.TransactionClient;
 
@@ -204,6 +205,7 @@ export class FiskaltrustDeService {
    */
   async health(branchId?: string): Promise<boolean> {
     const cfg = await this.cfgFor(branchId);
+    await assertFtUrl(cfg);
     try {
       if (cfg.mode === 'byodc') {
         const res = await fetch(`${cfg.baseUrl}/health/live`, {
@@ -1150,6 +1152,9 @@ export class FiskaltrustDeService {
     body: Record<string, unknown>,
     cfg: FtConfig,
   ): Promise<string> {
+    // Re-check before every outbound call: the stored URL may have been
+    // tampered with after saving (direct DB write, partial import).
+    await assertFtUrl(cfg);
     // Int64 cases travel as unquoted JSON numbers. A replacer that stringifies
     // bigints would emit quoted strings, which fiskaltrust rejects; encode as
     // @n:<digits> placeholders and strip the quotes afterwards.

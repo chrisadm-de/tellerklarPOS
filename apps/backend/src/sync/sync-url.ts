@@ -1,4 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
+import { isPrivateAddress } from '../modules/webhooks/net-guard';
 
 // Sync clients fetch a server-administered URL and send SYNC_API_KEY plus
 // ledger data to it (SSRF + exfiltration vector). Private/internal hosts are
@@ -63,4 +66,35 @@ export function assertSyncUrl(raw: string): string {
       'Enter the public address of the sync server, not an internal one.',
     );
   return raw;
+}
+
+/**
+ * Second, resolution-based half of the SSRF guard (H4b). The string checks
+ * above miss encoded literals (`https://2130706433` -> 127.0.0.1,
+ * `https://[::ffff:127.0.0.1]` which URL canonicalizes to `::ffff:7f00:1`)
+ * and DNS names that point at internal addresses. Every answer must be a
+ * public IP; run before each client->server call against the stored URL.
+ */
+export async function assertSyncUrlResolves(
+  raw: string,
+  resolve: (host: string) => Promise<{ address: string; family: number }[]> = (
+    h,
+  ) => lookup(h, { all: true }),
+): Promise<void> {
+  let host: string;
+  try {
+    host = new URL(raw).hostname.replace(/^\[|\]$/g, '');
+  } catch {
+    throw new BadRequestException(
+      'Enter the server address, e.g. https://orders.example.com',
+    );
+  }
+  if (isIP(host)) return; // literal: the regex rules above already classified it
+  const addresses = await resolve(host).catch(() => {
+    throw new BadRequestException('Could not resolve the server address');
+  });
+  if (!addresses.length || addresses.some((a) => isPrivateAddress(a.address)))
+    throw new BadRequestException(
+      'The server address must be public; internal addresses are not allowed.',
+    );
 }
