@@ -56,6 +56,6 @@ export class GiftCardsController {
     @Body() body: unknown,
   ) {
     await this.branchAccess.assertAccess(user.restaurantId, branchId);
-    return this.giftCardsService.issue(branchId, body as never);
+    return this.giftCardsService.issue(branchId, user.id, body as never);
   }
 }

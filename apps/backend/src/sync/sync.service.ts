@@ -10,7 +10,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { openStored, sealStored } from '../integration-hub/secret-box';
-import { assertSyncUrl } from './sync-url';
+import { assertSyncUrl, assertSyncUrlResolves } from './sync-url';
 
 const SYNC_CTX = 'sync-state:api-key';
 
@@ -405,8 +405,13 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
       const onConflict = sets.length
         ? `ON CONFLICT (${pkCols}) DO UPDATE SET ${sets.join(', ')}`
         : `ON CONFLICT (${pkCols}) DO NOTHING`;
+      // Credential columns are never peer-writable: sync_clean_row (SQL, see
+      // the sync migration) strips passwordHash/pinHash/token secrets, so a
+      // pushed row cannot forge credentials and jsonb_populate_record leaves
+      // the columns at their defaults (NULL).
       await tx.$executeRawUnsafe(
-        `INSERT INTO ${tbl} SELECT * FROM jsonb_populate_record(NULL::${tbl}, $1::jsonb) ${onConflict}`,
+        `INSERT INTO ${tbl} SELECT * FROM jsonb_populate_record(NULL::${tbl}, sync_prepare_row($1, $2::jsonb)) ${onConflict}`,
+        c.tbl,
         JSON.stringify(c.row),
       );
     }
@@ -747,7 +752,13 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
         origin: string;
       }[]
     >(
-      `SELECT seq::text, tbl, pk, "pkKey", op, row, ts, origin FROM sync_changes
+      // Defense in depth: the trigger already scrubs credential columns when
+      // capturing, but a row restored from an older backup would carry them.
+      // Strip again on the way out so pull() can never serve password/key
+      // material regardless of how the log row came to exist.
+      `SELECT seq::text, tbl, sync_clean_row(tbl, pk) AS pk, "pkKey", op,
+              CASE WHEN row IS NULL THEN NULL ELSE sync_clean_row(tbl, row) END AS row,
+              ts, origin FROM sync_changes
         WHERE seq > $1 ORDER BY sync_changes.seq LIMIT $2`,
       since,
       limit,
@@ -781,6 +792,9 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
     // Re-validate the stored URL on every call: it can be entered long before
     // an allowlist is tightened, or tampered with directly in the DB.
     const base = assertSyncUrl(s.serverUrl.replace(/\/+$/, ''));
+    // Resolution-based re-check (the string rules miss encoded literals and
+    // DNS names pointing at internal addresses); runs on every call.
+    await assertSyncUrlResolves(base);
     const res = await fetch(`${base}/api/v1/sync-peer/${path}`, {
       ...init,
       headers: {

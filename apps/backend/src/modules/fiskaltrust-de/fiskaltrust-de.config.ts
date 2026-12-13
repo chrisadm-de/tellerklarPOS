@@ -27,6 +27,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service';
 import { decryptSecret, sealStored } from '../../integration-hub/secret-box';
+import { assertFtUrl } from './ft-url-guard';
 
 export type FtMode = 'byodc' | 'cloud';
 
@@ -308,6 +309,9 @@ export class FiskaltrustDeConfigService {
     const url = dto.url.trim().replace(/\/+$/, '');
     const cashboxId = dto.cashboxId.trim();
     const mode: FtMode = dto.mode === 'byodc' ? 'byodc' : 'cloud';
+    // SSRF guard on save: reject a public-facing mode pointed at internal
+    // hosts before anything is stored.
+    await assertFtUrl({ mode, baseUrl: url });
 
     const existing = await this.prisma.fiskaltrustDeSettings.findUnique({
       where: { branchId },

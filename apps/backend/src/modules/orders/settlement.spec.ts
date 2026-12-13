@@ -412,3 +412,47 @@ describe('assertManualDiscountAllowed', () => {
     expect(() => assertManualDiscountAllowed({ ...req })).not.toThrow();
   });
 });
+
+// A gift card is only ever applied with its code: the server debits the card
+// and adds the GIFT_CARD payment row itself. A client-declared GIFT_CARD
+// tender line would settle a bill with no money and no card balance moved,
+// so it is refused outright.
+describe('settlePayments - gift card is not a client tender line', () => {
+  it('refuses a GIFT_CARD payment line that would settle the bill for free', () => {
+    expect(() =>
+      settlePayments({
+        balance: 120,
+        payments: [{ method: 'GIFT_CARD', amount: 120 }],
+      }),
+    ).toThrow(BadRequestException);
+  });
+
+  it('refuses a GIFT_CARD line even when mixed with real tender', () => {
+    expect(() =>
+      settlePayments({
+        balance: 120,
+        payments: [
+          { method: 'CASH', amount: 20 },
+          { method: 'GIFT_CARD', amount: 100 },
+        ],
+      }),
+    ).toThrow(BadRequestException);
+  });
+
+  it('still counts a server-debited gift card applied through giftCardApplied', () => {
+    const s = settlePayments({
+      balance: 120,
+      payments: [],
+      giftCardApplied: 120,
+    });
+    expect(s).toMatchObject({ fullyPaid: true, paidNow: 120, balanceAfter: 0 });
+  });
+
+  it('still accepts STORE_CREDIT, which the checkout debits from the wallet', () => {
+    const s = settlePayments({
+      balance: 40,
+      payments: [{ method: 'STORE_CREDIT', amount: 40 }],
+    });
+    expect(s).toMatchObject({ fullyPaid: true, paidNow: 40, balanceAfter: 0 });
+  });
+});

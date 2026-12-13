@@ -170,6 +170,16 @@ export function settlePayments(args: {
   const giftCardApplied = round2(args.giftCardApplied ?? 0);
 
   const lines: SettledPayment[] = args.payments.map((p) => {
+    // A gift card is never a client-declared tender line. The only code that
+    // records a GIFT_CARD payment is the server's own giftCards.debit() behind
+    // `giftCardCode`, and it pushes its row only after the card balance
+    // actually moved. Accepting a client-supplied GIFT_CARD line here would
+    // settle a bill with no money and no card debit.
+    if (p.method === 'GIFT_CARD') {
+      throw new BadRequestException(
+        'A gift card is applied with its code, not as a payment line',
+      );
+    }
     const amount = round2(p.amount);
     if (!(amount > 0)) {
       throw new BadRequestException('Each payment must be more than zero');

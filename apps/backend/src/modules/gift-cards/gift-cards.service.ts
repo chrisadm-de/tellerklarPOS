@@ -5,13 +5,20 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import type { IssueGiftCardDto } from '@tellerklar-restaurant/types';
+import {
+  GIFT_CARD_MAX_VALUE,
+  type IssueGiftCardDto,
+} from '@tellerklar-restaurant/types';
+import { AuditService } from '../../audit/audit.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { round2 } from '../orders/pricing';
 
 @Injectable()
 export class GiftCardsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
 
   list(branchId: string) {
     return this.prisma.giftCard.findMany({
@@ -20,7 +27,7 @@ export class GiftCardsService {
     });
   }
 
-  async issue(branchId: string, dto: IssueGiftCardDto) {
+  async issue(branchId: string, actorId: string, dto: IssueGiftCardDto) {
     // A client-supplied customerId from another branch/restaurant must
     // never be trusted directly — without this check, a gift card issued
     // by this branch could be linked to a foreign tenant's customer record.
@@ -34,9 +41,18 @@ export class GiftCardsService {
       }
     }
 
-    const code = randomBytes(6).toString('hex').toUpperCase();
+    // The schema caps this, but the service is the last gate before balance
+    // is created: a caller reaching it past the pipe (another route, a future
+    // refactor) still cannot mint unbounded stored value.
     const value = round2(dto.initialValue);
-    return this.prisma.giftCard.create({
+    if (!(value > 0) || value > GIFT_CARD_MAX_VALUE) {
+      throw new BadRequestException(
+        `A gift card's value must be between 0.01 and ${GIFT_CARD_MAX_VALUE}`,
+      );
+    }
+
+    const code = randomBytes(6).toString('hex').toUpperCase();
+    const card = await this.prisma.giftCard.create({
       data: {
         branchId,
         code,
@@ -45,6 +61,22 @@ export class GiftCardsService {
         customerId: dto.customerId,
       },
     });
+    // Issuing a card creates spendable money with no sale behind it, so it is
+    // always attributable. Body is not logged (it may name a customer), but the
+    // value, code and target customer are.
+    await this.audit.record({
+      userId: actorId,
+      action: 'gift_card.issued',
+      entity: 'GiftCard',
+      entityId: card.id,
+      metadata: {
+        branchId,
+        code: card.code,
+        initialValue: value,
+        customerId: dto.customerId ?? null,
+      },
+    });
+    return card;
   }
 
   async getByCode(branchId: string, code: string) {

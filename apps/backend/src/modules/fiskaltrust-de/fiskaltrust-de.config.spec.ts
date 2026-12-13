@@ -3,6 +3,9 @@
 // the fallback, the access token is sealed and never leaves the server.
 import { ConfigService } from '@nestjs/config';
 import { FiskaltrustDeConfigService } from './fiskaltrust-de.config';
+// The SSRF guard resolves DNS; unit tests mock it out (the guard has its own
+// spec with a fake resolver — see ft-url-guard.spec.ts).
+jest.mock('./ft-url-guard', () => ({ assertFtUrl: async () => undefined }));
 import { encryptSecret } from '../../integration-hub/secret-box';
 
 // The sealing helper refuses to run without key material; the production key

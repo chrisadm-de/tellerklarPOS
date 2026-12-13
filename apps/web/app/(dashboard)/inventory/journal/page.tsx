@@ -40,6 +40,10 @@ function JournalShell() {
   const { branchId } = useBranch();
   const { data: me } = useCurrentUser();
   const canManage = hasPermission(me?.user, "journal.manage");
+  // The production report reads manufacturing/report, which needs production.report;
+  // show the tab only to those who can open it instead of a 403 page.
+  const canReport = hasPermission(me?.user, "production.report");
+  const views = canReport ? VIEWS : VIEWS.filter((v) => v.id !== "report");
   const router = useRouter();
   const params = useSearchParams();
   const raw = params.get("view");
@@ -81,7 +85,7 @@ function JournalShell() {
       </div>
       <InventoryTabs />
       <div role="tablist" aria-label={t("Stock journal views")} className="flex w-full gap-1 overflow-x-auto rounded-lg bg-muted p-1 sm:w-fit">
-        {VIEWS.map((v) => (
+        {views.map((v) => (
           <button
             key={v.id}
             role="tab"

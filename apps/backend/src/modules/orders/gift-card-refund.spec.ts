@@ -156,7 +156,7 @@ describe('GiftCardsService.credit', () => {
     const tx: any = {
       giftCard: { updateMany: jest.fn(async () => ({ count: 1 })) },
     };
-    const service = new GiftCardsService({} as never);
+    const service = new GiftCardsService({} as never, {} as never);
     await service.credit(tx, 'b1', 'gc1', 12.345);
     expect(tx.giftCard.updateMany).toHaveBeenCalledWith({
       where: { id: 'gc1', branchId: 'b1' },
