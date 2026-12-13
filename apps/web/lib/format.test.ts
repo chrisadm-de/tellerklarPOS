@@ -10,6 +10,19 @@ test("a staff screen waiting for settings never displays another restaurant's cu
   assert.equal(loading.currency(25), "—");
 });
 
+test("currency digits match the stored minor units (0- and 3-decimal currencies)", () => {
+  // money-units.ts converts minor units with these same digits; the display
+  // must not truncate a 3-decimal total (e.g. KWD 1.234) to 2 decimals.
+  // Intl separates code and amount with a narrow no-break space, so the
+  // separators are normalised before comparing.
+  const norm = (v: string) => v.replaceAll(/[\s\u00a0\u202f]/g, " ");
+  assert.equal(norm(formatCurrency(1.234, "KWD", LOCALE_TAGS.en)), "KWD 1.234");
+  assert.equal(norm(formatCurrency(2, "BHD", LOCALE_TAGS.en)), "BHD 2.000");
+  assert.equal(norm(formatCurrency(2, "JPY", LOCALE_TAGS.en)), "JP¥2");
+  // A 4th decimal is rounded (half-up) to the currency's digits.
+  assert.equal(norm(formatCurrency(1.2345, "KWD", LOCALE_TAGS.en)), "KWD 1.235");
+});
+
 test("guest prices follow the selected language and the restaurant currency", () => {
   assert.match(formatCurrency(25, "BRL", LOCALE_TAGS.pt), /^R\$\s25,00$/);
   assert.match(formatCurrency(25, "EUR", LOCALE_TAGS.it), /^25,00\s€$/);

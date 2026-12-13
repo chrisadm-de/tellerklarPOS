@@ -8,10 +8,19 @@ export function formatCurrency(
   // While settings load, never label a payment with another restaurant's currency.
   if (!currency || !/^[a-z]{3}$/i.test(currency)) return "—";
   const amount = typeof value === "string" ? Number(value) : value;
+  // money-units.ts treats BHD/JOD/KWD/OMR/TND as 3-decimal and JPY/KRW/etc as
+  // 0-decimal; formatting must match the stored minor units, not assume 2.
+  const c = currency.toUpperCase();
+  const digits = ["BHD", "JOD", "KWD", "OMR", "TND"].includes(c)
+    ? 3
+    : ["JPY", "KRW", "VND", "CLP", "ISK", "UGX", "XAF", "XOF"].includes(c)
+      ? 0
+      : 2;
   return new Intl.NumberFormat(locale, {
     style: "currency",
     currency,
-    maximumFractionDigits: 2,
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
   }).format(amount);
 }
 

@@ -137,7 +137,13 @@ export default function PublicMenuPage({
   };
   const lostSession = (e: unknown) => {
     const code = e instanceof ApiError ? e.code : undefined;
-    if (code === "TABLE_SESSION_REQUIRED" || code === "TABLE_SESSION_EXPIRED") {
+    // LOCKED also invalidates the stored grant — any TABLE_SESSION_* failure
+    // other than a wrong fresh code means the tab's grant is no longer good.
+    if (
+      code === "TABLE_SESSION_REQUIRED" ||
+      code === "TABLE_SESSION_EXPIRED" ||
+      code === "TABLE_SESSION_LOCKED"
+    ) {
       try { sessionStorage.removeItem(sKey); sessionStorage.removeItem(aKey); } catch { /* storage blocked */ }
       grantRef.current = null;
       setGrant(null);
