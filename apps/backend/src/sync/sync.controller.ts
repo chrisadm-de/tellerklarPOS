@@ -16,6 +16,7 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { InstanceAuth } from '../common/decorators/instance-auth.decorator';
 import { SyncKeyGuard } from './sync-key.guard';
 import { SyncService } from './sync.service';
+import { assertSyncUrl } from './sync-url';
 
 /** Called by other installs (key-authenticated). */
 @ApiTags('sync')
@@ -195,7 +196,8 @@ export class SyncController {
       throw new BadRequestException(
         'Enter the server address, e.g. https://orders.example.com',
       );
-    return u;
+    // SSRF guard: sync sends SYNC_API_KEY + ledger data to this address.
+    return assertSyncUrl(u);
   }
 
   private key(b: { apiKey?: string }) {

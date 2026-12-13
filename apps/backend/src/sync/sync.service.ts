@@ -10,6 +10,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { openStored, sealStored } from '../integration-hub/secret-box';
+import { assertSyncUrl } from './sync-url';
 
 const SYNC_CTX = 'sync-state:api-key';
 
@@ -777,18 +778,18 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
   ): Promise<T> {
     if (!s.serverUrl || !s.apiKey)
       throw new Error('Server address and sync key are required');
-    const res = await fetch(
-      `${s.serverUrl.replace(/\/+$/, '')}/api/v1/sync-peer/${path}`,
-      {
-        ...init,
-        headers: {
-          'content-type': 'application/json',
-          'x-sync-key': s.apiKey,
-          ...init.headers,
-        },
-        signal: AbortSignal.timeout(60_000),
+    // Re-validate the stored URL on every call: it can be entered long before
+    // an allowlist is tightened, or tampered with directly in the DB.
+    const base = assertSyncUrl(s.serverUrl.replace(/\/+$/, ''));
+    const res = await fetch(`${base}/api/v1/sync-peer/${path}`, {
+      ...init,
+      headers: {
+        'content-type': 'application/json',
+        'x-sync-key': s.apiKey,
+        ...init.headers,
       },
-    );
+      signal: AbortSignal.timeout(60_000),
+    });
     if (res.status === 403) {
       const body = (await res.json().catch(() => null)) as {
         code?: string;
