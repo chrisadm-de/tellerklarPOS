@@ -1,9 +1,19 @@
 import type { IngredientUnit, StaffRole } from "@tellerklar-restaurant/types";
 
+/**
+ * Format money for display.
+ *
+ * `exact` keeps every decimal the stored value actually has, on top of the
+ * currency's normal digits. The server books order totals as Decimal(12,2)
+ * even in a 0-decimal currency, so a guest ticket showing a recorded 6.25 JPY
+ * as "¥6" would silently disagree with the books. Normal screens keep the
+ * currency's canonical digits; only a document the guest takes away uses this.
+ */
 export function formatCurrency(
   value: number | string,
   currency?: string,
   locale?: string,
+  options: { exact?: boolean } = {},
 ): string {
   // While settings load, never label a payment with another restaurant's currency.
   if (!currency || !/^[a-z]{3}$/i.test(currency)) return "—";
@@ -16,11 +26,16 @@ export function formatCurrency(
     : ["JPY", "KRW", "VND", "CLP", "ISK", "UGX", "XAF", "XOF"].includes(c)
       ? 0
       : 2;
+  // Count the decimals actually recorded, without float noise: the value is
+  // normally the server's decimal string ("6.25"), so read it as text.
+  const recordedDecimals = options.exact
+    ? (String(value).match(/\.(\d+)$/)?.[1].length ?? 0)
+    : 0;
   return new Intl.NumberFormat(locale, {
     style: "currency",
     currency,
     minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
+    maximumFractionDigits: Math.max(digits, recordedDecimals),
   }).format(amount);
 }
 

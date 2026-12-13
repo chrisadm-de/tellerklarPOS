@@ -41,7 +41,10 @@ export function escapeHtml(value: string): string {
 }
 
 export function buildTicketHtml(t: TicketData): string {
-  const money = (value: string) => formatCurrency(value, t.currency, t.locale);
+  // The ticket is the guest's record of what was booked: keep the recorded
+  // decimals even in a 0-decimal currency (see formatCurrency's `exact`).
+  const money = (value: string) =>
+    formatCurrency(value, t.currency, t.locale, { exact: true });
   const date = new Intl.DateTimeFormat(t.locale, { dateStyle: "short", timeStyle: "short", timeZone: t.timeZone }).format(
     new Date(t.createdAt),
   );
