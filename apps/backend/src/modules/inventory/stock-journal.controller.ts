@@ -73,6 +73,10 @@ import {
 import { ManufacturingService } from './manufacturing.service';
 import { RecipesService } from './recipes.service';
 import {
+  hideProductionCost,
+  hideProductionCosts,
+} from './production-cost-visibility';
+import {
   ProductionReportsService,
   type ReportFilters,
 } from './production-reports.service';
@@ -293,6 +297,11 @@ export class StockJournalController {
       value: null,
       lines: e.lines.map((l) => ({ ...l, value: null, unitCost: null })),
     };
+  }
+
+  /** Stored batch cost is a manager figure; recording a batch never needs it. */
+  private canSeeCost(u: SessionUser) {
+    return permissionSatisfied(u.permissions, 'production.report');
   }
 
   @Auth('production.record')
@@ -759,7 +768,8 @@ export class StockJournalController {
     @Query() q: Record<string, string>,
   ) {
     await this.access(u, branchId);
-    return this.production.list(branchId, prodFilters(q));
+    const rows = await this.production.list(branchId, prodFilters(q));
+    return hideProductionCosts(rows, this.canSeeCost(u));
   }
 
   @Auth('production.record')
@@ -770,7 +780,11 @@ export class StockJournalController {
     @Query() q: Record<string, string>,
   ) {
     await this.access(u, branchId);
-    return this.production.report(branchId, prodFilters(q));
+    const report = await this.production.report(branchId, prodFilters(q));
+    return {
+      ...report,
+      entries: hideProductionCosts(report.entries, this.canSeeCost(u)),
+    };
   }
 
   @Auth('production.record')
@@ -826,7 +840,13 @@ export class StockJournalController {
       throw new ForbiddenException(
         'You can save a draft, but posting needs the post permission.',
       );
-    return this.production.create(branchId, u.id, dto, this.opts(u));
+    const created = await this.production.create(
+      branchId,
+      u.id,
+      dto,
+      this.opts(u),
+    );
+    return hideProductionCost(created, this.canSeeCost(u));
   }
 
   @Auth('production.record')
@@ -837,7 +857,10 @@ export class StockJournalController {
     @Param('id') id: string,
   ) {
     await this.access(u, branchId);
-    return this.production.get(branchId, id);
+    return hideProductionCost(
+      await this.production.get(branchId, id),
+      this.canSeeCost(u),
+    );
   }
 
   @Auth('production.record')
@@ -850,12 +873,15 @@ export class StockJournalController {
     @Body() body: unknown,
   ) {
     await this.access(u, branchId);
-    return this.production.updateDraft(
-      branchId,
-      u.id,
-      id,
-      body as never,
-      this.opts(u),
+    return hideProductionCost(
+      await this.production.updateDraft(
+        branchId,
+        u.id,
+        id,
+        body as never,
+        this.opts(u),
+      ),
+      this.canSeeCost(u),
     );
   }
 
@@ -878,7 +904,10 @@ export class StockJournalController {
     @Param('id') id: string,
   ) {
     await this.access(u, branchId);
-    return this.production.post(branchId, u.id, id, undefined, this.opts(u));
+    return hideProductionCost(
+      await this.production.post(branchId, u.id, id, undefined, this.opts(u)),
+      this.canSeeCost(u),
+    );
   }
 
   @Auth('production.quality')
@@ -903,7 +932,10 @@ export class StockJournalController {
     @Body(reason) body: { reason: string },
   ) {
     await this.access(u, branchId);
-    return this.production.void(branchId, u.id, id, body.reason);
+    return hideProductionCost(
+      await this.production.void(branchId, u.id, id, body.reason),
+      this.canSeeCost(u),
+    );
   }
 
   @Auth('production.void')
@@ -916,7 +948,10 @@ export class StockJournalController {
     body: CorrectProductionDto,
   ) {
     await this.access(u, branchId);
-    return this.production.correct(branchId, u.id, id, body, this.opts(u));
+    return hideProductionCost(
+      await this.production.correct(branchId, u.id, id, body, this.opts(u)),
+      this.canSeeCost(u),
+    );
   }
 
   // ---- manufacturing journal v2: voucher preview, recipes, daily report, analysis, POS costs -----------
