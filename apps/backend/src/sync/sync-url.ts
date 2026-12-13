@@ -90,9 +90,15 @@ export async function assertSyncUrlResolves(
     );
   }
   if (isIP(host)) return; // literal: the regex rules above already classified it
-  const addresses = await resolve(host).catch(() => {
+  // `try { await … }` and not `resolve(host).catch(…)`: a resolver that
+  // throws synchronously rejects before .catch is attached, so the raw error
+  // escaped the guard and leaked resolver internals to the caller.
+  let addresses: { address: string; family: number }[];
+  try {
+    addresses = await resolve(host);
+  } catch {
     throw new BadRequestException('Could not resolve the server address');
-  });
+  }
   if (!addresses.length || addresses.some((a) => isPrivateAddress(a.address)))
     throw new BadRequestException(
       'The server address must be public; internal addresses are not allowed.',
