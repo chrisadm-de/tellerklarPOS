@@ -53,13 +53,20 @@ export class PublicTrackService {
         : null,
       now: new Date(),
     });
+    // The destination is the customer's home address, and a tracking link gets
+    // forwarded. It is only useful while the rider is actually on the way, so it
+    // leaves the server only then — never for a delivered, failed or cancelled
+    // order, and not while the food is still being prepared. The distance and ETA
+    // above are computed server-side from it and stay available; the raw
+    // coordinates are not needed by the page (it renders neither).
+    const live = view.status === 'PICKED_UP';
     return {
       orderNumber: o.orderNumber,
       restaurant: o.branch.name,
       restaurantPhone: o.branch.phone,
       promisedAt: o.deliveryEtaAt,
       destination:
-        o.deliveryLat != null && o.deliveryLng != null
+        live && o.deliveryLat != null && o.deliveryLng != null
           ? { lat: o.deliveryLat, lng: o.deliveryLng }
           : null,
       ...view,

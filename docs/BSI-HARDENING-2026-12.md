@@ -15,7 +15,7 @@ only claims that survived verification.
 
 | Sev | Where | What | BSI |
 |---|---|---|---|
-| Medium | `public/public-track.service.ts:36` | Unauthenticated track link returns delivery destination coordinates + rider position. | APP.3.1, ORP.2 |
+| Medium | `public/public-track.service.ts:36` | Unauthenticated track link returns delivery destination coordinates + rider position. | APP.3.1, CON.2 |
 | Medium | `public/public-menu.service.ts:196` | Duplicate-idempotency branch returns an order scoped only by `branchId+key` to an unauthenticated caller. | APP.3.1 |
 | Medium | `auth/auth.controller.ts:41,69` | `Secure` cookie off by default on LAN HTTP; password login has only 5/min/IP, no per-account limiter. | APP.3.1, ORP.4 |
 | Medium | `integration-hub/secret-box.ts:35` | Silent fallback to `JWT_SECRET`, 16-char minimum; rotation destroys stored payment credentials. | CON.1 |
@@ -215,6 +215,50 @@ without touching ordinary discounts.
 - CSP enforcement against the real UI — only header logic and the 145 web tests
   are covered. The doc's observation step comes first.
 - Fiscal correctness of any figure. No sandbox, no DAST, no live instance.
+
+## What the BSI column is, and what it is not
+
+The BSI column maps a finding to the IT-Grundschutz building block whose
+requirement it touches. It is traceability, not derivation: this was a code
+audit, not a Grundschutz audit. An IT-Grundschutz pass works the other way
+round — Schutzbedarf, Strukturanalyse, Modellierung, Soll-Ist-Vergleich against
+the Sollte-anforderungen, Maßnahmenplan. Nothing here did that, and no statement
+in this document means "compliant" or "certified".
+
+Three kinds of finding are mixed in the table, and mixing them is what makes
+the BSI column look stronger than it is:
+
+- **Genuine requirement gaps** that map cleanly to a building block: the role
+  model, the session/cookie handling, audit coverage.
+- **Plain code defects that Grundschutz does not address at all.** The invoice
+  number race, the missing unique index, the `String()` retry bug. Grundschutz
+  asks for gap-free numbering, not for `pg_advisory_xact_lock`. These are real
+  and fixed; they are software quality, not a Grundschutz finding.
+- **Legal duties filed under BSI.** The accounting findings are primarily §14
+  UStG (gap-free invoice numbers) and GoBD / AO §146 (immutability,
+  traceability, no deletion). The BSI tag is the secondary justification there.
+  The tracking link is primarily DSGVO (personal data: a home address).
+
+For a German restaurant till, BSI IT-Grundschutz is voluntary. Binding are
+KassenSichV/TSE, GoBD, §14 UStG and DSGVO.
+
+### Tag verification (2026-12-15)
+
+Checked against the BSI IT-Grundschutz-Kompendium Edition 2023:
+
+- **CON.1 Kryptokonzept** — correct for the `secret-box` fallback finding.
+- **CON.6 Löschen und Vernichten** — the title is right but the subject is
+  destroying *data carriers* (paper, disks), not deleting rows. It was removed
+  from the accounting findings; the right anchor there is GoBD/AO §146, which
+  the prose already cites.
+- **CON.2 Datenschutz** — the tracking-link finding was tagged ORP.2
+  ("Personal", i.e. staff/HR), which was wrong. Corrected to CON.2.
+- **DER.1 Detektion von sicherheitsrelevanten Ereignissen** — correct for the
+  swallowed webhook signature failures.
+- **CON.8 Software-Entwicklung**, **ORP.4 Identitäts- und
+  Berechtigungsmanagement**, **APP.3.1 Webanwendungen und Webservices**,
+  **ORP.2 Personal** — confirmed titles. ORP.2 now appears only where staff
+  matters, which is where it belongs.
 
 ## Process note
 

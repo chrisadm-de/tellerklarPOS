@@ -26,21 +26,10 @@ import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import { Auth } from '../common/decorators/auth.decorator';
 import { AuthService } from './auth.service';
 import { TwoFactorService } from './two-factor.service';
+import { isCookieSecure } from './cookie-secure';
 
 const SESSION_COOKIE = 'tellerklar_session';
 const COOKIE_MAX_AGE_MS = 12 * 60 * 60 * 1000;
-
-// A `Secure` cookie is silently dropped by every browser on a plain
-// `http://` origin — including the default `http://<lan-ip>:1995` this app
-// is normally reached at. Deriving this from `NODE_ENV === 'production'`
-// (the old behavior) meant every Docker deployment set `Secure` on the
-// session cookie yet was served over HTTP, so login "succeeded" but the
-// browser never stored the cookie and every following request came back
-// 401 Unauthorized. Default to false; opt in explicitly via COOKIE_SECURE
-// once the app is actually served over HTTPS (see README).
-function isCookieSecure(): boolean {
-  return process.env.COOKIE_SECURE === 'true';
-}
 
 @ApiTags('auth')
 @Controller('v1/auth')
@@ -121,7 +110,7 @@ export class AuthController {
     res.clearCookie(SESSION_COOKIE, {
       httpOnly: true,
       sameSite: 'lax',
-      secure: isCookieSecure(),
+      secure: isCookieSecure(res),
     });
     return { ok: true };
   }
@@ -131,7 +120,7 @@ export class AuthController {
     res.clearCookie(SESSION_COOKIE, {
       httpOnly: true,
       sameSite: 'lax',
-      secure: isCookieSecure(),
+      secure: isCookieSecure(res),
     });
     return { ok: true };
   }
@@ -200,7 +189,7 @@ export class AuthController {
     res.cookie(SESSION_COOKIE, token, {
       httpOnly: true,
       sameSite: 'lax',
-      secure: isCookieSecure(),
+      secure: isCookieSecure(res),
       maxAge: COOKIE_MAX_AGE_MS,
     });
   }

@@ -38,11 +38,35 @@ import {
 const PIN_MAX_FAILURES = 8;
 const PIN_WINDOW_MS = 15 * 60_000;
 
+// The same brake for passwords. The per-IP throttle in the controller is the
+// first line, but behind a proxy every client can look like one address and an
+// attacker with many addresses is never slowed by it; this counts failures per
+// login identifier instead.
+const PASSWORD_MAX_FAILURES = 10;
+const PASSWORD_WINDOW_MS = 15 * 60_000;
+
+/**
+ * What the per-account brake counts by: an e-mail address folded to lower case,
+ * or the last digits of a phone-number login. The same value is used before and
+ * after the account is known, so a locked identifier stays locked even while the
+ * password is still being guessed.
+ */
+function loginIdentifier(raw: string): string {
+  const id = raw.trim();
+  if (id.includes('@')) return id.toLowerCase();
+  const digits = id.replace(/\D/g, '');
+  return digits.slice(-10) || id;
+}
+
 @Injectable()
 export class AuthService {
   private readonly pinAttempts = new AttemptLimiter(
     PIN_MAX_FAILURES,
     PIN_WINDOW_MS,
+  );
+  private readonly passwordAttempts = new AttemptLimiter(
+    PASSWORD_MAX_FAILURES,
+    PASSWORD_WINDOW_MS,
   );
 
   constructor(
@@ -134,6 +158,17 @@ export class AuthService {
   async login(dto: LoginDto) {
     const include = permissionInclude;
     const id = dto.email.trim();
+    // Per-account brake, checked before any password is compared. Keyed by the
+    // identifier alone, so it holds for an ID that does not exist yet and cannot
+    // be used to probe which accounts exist — the answer is the same 429.
+    const brakeKey = loginIdentifier(id);
+    const wait = this.passwordAttempts.retryAfterSeconds(brakeKey);
+    if (wait > 0) {
+      throw new HttpException(
+        `Too many failed sign-in attempts. Try again in ${Math.ceil(wait / 60)} min.`,
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
     let user: Awaited<ReturnType<typeof this.findLoginCandidate>> = null;
     // An email address, or a phone number as the login ID (delivery riders).
     // Every failure gives the same message so nothing reveals which IDs exist.
@@ -157,6 +192,9 @@ export class AuthService {
       user = await this.findLoginCandidate(id, dto.password);
     }
     if (!user) {
+      // Count the failure against the identifier, not the account: an unknown ID
+      // is braked exactly like a known one, so guessing reveals nothing.
+      this.passwordAttempts.recordFailure(brakeKey);
       // Spend comparable time when the ID is unknown, so timing does not reveal it.
       await bcrypt.compare(
         dto.password,
@@ -164,6 +202,9 @@ export class AuthService {
       );
       throw new UnauthorizedException('Invalid login ID or password');
     }
+
+    // A correct password clears the brake for this identifier.
+    this.passwordAttempts.reset(brakeKey);
 
     // Only asked for after the password is right, so the response never
     // reveals which emails exist or which accounts use two-factor.

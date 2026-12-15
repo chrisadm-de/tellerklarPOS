@@ -136,12 +136,15 @@ nothing about it is tied to a specific machine or network:
 - **Behind a tunnel (Cloudflare Tunnel, ngrok, Tailscale Funnel, or any
   reverse proxy).** Reachable from outside the LAN with a real HTTPS
   certificate and no port-forwarding, by pointing the tunnel at the `web`
-  service's port (`1995` by default). Once traffic reaches the app over
-  `https://`, set **`COOKIE_SECURE=true`** in `.env` so the session cookie
-  is marked `Secure` — leave it `false` (the default) for a plain
-  `http://` LAN/VPS setup, since a browser silently refuses to store a
-  `Secure` cookie on a non-HTTPS origin, which locks every user out with
-  "Unauthorized" even though login appears to succeed.
+  service's port (`1995` by default). Set **`TRUST_PROXY=1`** in `.env` so the
+  backend learns the real scheme: the session cookie is then marked `Secure`
+  automatically on `https://` visits, and the per-source rate limits see the
+  visitor's address instead of the tunnel's. Without `TRUST_PROXY` the backend
+  only sees `http` from the web container, so the cookie is issued without
+  `Secure` even though the browser is on HTTPS — `COOKIE_SECURE=true` forces it
+  on, but then a browser will also refuse the cookie if anything is ever reached
+  over plain `http://`, locking every user out with "Unauthorized" even though
+  login appears to succeed. On the plain `http://` LAN setup, leave both unset.
 
 Whichever way you reach it, it's the same three containers, same data, same
 login — there's no separate "cloud" mode to configure.

@@ -39,7 +39,15 @@ volume, social engineering, and issues requiring an already-compromised server.
 ## Operator checklist (things the software cannot decide for you)
 
 - Set `TRUST_PROXY` to the number of reverse proxies in front of the backend. Without it every guest behind a proxy
-  looks like one address, so the per-source limits (table-code guessing, login, ordering) are shared by everyone.
+  looks like one address, so the per-source limits (table-code guessing, login, ordering) are shared by everyone,
+  **and the session cookie is issued without `Secure` even when the visitor is on `https://`** — the backend only
+  sees `http` from the web container, so it cannot tell. With `TRUST_PROXY` set, Express reads
+  `X-Forwarded-Proto` and the cookie is marked `Secure` per request; the plain-HTTP LAN default is unaffected.
+  `COOKIE_SECURE=true` forces it on, `COOKIE_SECURE=false` forces it off.
+- Passwords are braked per login identifier (10 failures / 15 min), not only per source address — an attacker
+  spread over many addresses is never slowed by the per-IP throttle alone. PIN and two-factor codes have their own
+  per-account counters. The counters are in memory: a restart forgives one window, and a second backend replica
+  would keep its own. Keep the backend on one process (the default).
 - Change `UPDATER_TOKEN` and `POSTGRES_PASSWORD` from the defaults in the compose files before exposing anything.
   The updater runs as root with the Docker socket; it refuses to install an older release unless you set
   `UPDATER_ALLOW_DOWNGRADE=true`.
