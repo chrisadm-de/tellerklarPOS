@@ -53,6 +53,9 @@ export const cartItemSchema = z.object({
   portion: z.enum(["HALF", "FULL", "CUSTOM"]).optional(),
   customPrice: z.number().nonnegative().max(1_000_000).optional(),
   customLabel: z.string().trim().max(40).optional(),
+  // Why this line is priced below the menu (a surcharge needs no reason).
+  // Enforced server-side when the restaurant requires one for discounts.
+  customPriceReason: z.string().trim().max(200).optional(),
 });
 export type CartItemDto = z.infer<typeof cartItemSchema>;
 
@@ -124,6 +127,7 @@ export const publicCartItemSchema = cartItemSchema
     portion: true,
     customPrice: true,
     customLabel: true,
+    customPriceReason: true,
   })
   .extend({
     menuItemId: z.string().min(1).max(64),

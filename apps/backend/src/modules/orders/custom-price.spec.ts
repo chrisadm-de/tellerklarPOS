@@ -193,3 +193,85 @@ describe('auditTypedPrices', () => {
     ).resolves.toBeUndefined();
   });
 });
+
+// The rule itself is unit-tested in settlement.spec. These pin the wiring: the
+// service must apply it to exactly the typed lines, with the restaurant's
+// settings and the caller's cap override — and to nothing else.
+describe('assertTypedLinePrices wiring', () => {
+  const typed = (unitPaid: number, listUnit: number, reason?: string) => ({
+    cartItem: {
+      menuItemId: 'm1',
+      quantity: 1,
+      modifierIds: [],
+      customPrice: unitPaid,
+      ...(reason ? { customPriceReason: reason } : {}),
+    },
+    priced: { lineTotal: unitPaid },
+    listUnitPrice: listUnit,
+  });
+
+  const plain = (unit: number) => ({
+    cartItem: { menuItemId: 'm1', quantity: 1, modifierIds: [] },
+    priced: { lineTotal: unit },
+    listUnitPrice: unit,
+  });
+
+  it('refuses a typed line far below the menu price', () => {
+    expect(() =>
+      (svc() as any).assertTypedLinePrices(
+        [typed(40, 100)],
+        { maxPercent: 10, requireReason: false },
+        false,
+      ),
+    ).toThrow(/needs a manager/);
+  });
+
+  it('allows the same line for a caller who may exceed the cap', () => {
+    expect(() =>
+      (svc() as any).assertTypedLinePrices(
+        [typed(40, 100)],
+        { maxPercent: 10, requireReason: false },
+        true,
+      ),
+    ).not.toThrow();
+  });
+
+  it('never looks at lines nobody typed a price on', () => {
+    // 40 against a 100 menu price would trip the cap if it were checked; the
+    // line has no customPrice, so the rule must not apply to it.
+    expect(() =>
+      (svc() as any).assertTypedLinePrices(
+        [plain(40)],
+        { maxPercent: 10, requireReason: true },
+        false,
+      ),
+    ).not.toThrow();
+  });
+
+  it('enforces the reason requirement from the restaurant settings', () => {
+    expect(() =>
+      (svc() as any).assertTypedLinePrices(
+        [typed(90, 100)],
+        { maxPercent: 50, requireReason: true },
+        false,
+      ),
+    ).toThrow(/reason/);
+    expect(() =>
+      (svc() as any).assertTypedLinePrices(
+        [typed(90, 100, 'Staff meal')],
+        { maxPercent: 50, requireReason: true },
+        false,
+      ),
+    ).not.toThrow();
+  });
+
+  it('leaves a surcharge alone even when a reason is required', () => {
+    expect(() =>
+      (svc() as any).assertTypedLinePrices(
+        [typed(250, 100)],
+        { maxPercent: 10, requireReason: true },
+        false,
+      ),
+    ).not.toThrow();
+  });
+});

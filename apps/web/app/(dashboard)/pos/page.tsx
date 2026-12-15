@@ -291,6 +291,7 @@ function PosPageInner() {
             portion: l.portion.kind,
             customPrice: l.portion.customPrice,
             ...(l.portion.kind === "CUSTOM" ? { customLabel: l.portion.customLabel } : {}),
+            ...(l.portion.customPriceReason ? { customPriceReason: l.portion.customPriceReason } : {}),
           }
         : {}),
     }));
@@ -552,6 +553,7 @@ function PosPageInner() {
         onOpenChange={(open) => !open && setPickerItem(null)}
         onConfirm={handleModifierConfirm}
         allowCustom
+        requirePriceReason={!!settings?.restaurant.requireDiscountReason}
       />
     </div>
   );

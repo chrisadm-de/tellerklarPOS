@@ -268,6 +268,59 @@ export function settlePayments(args: {
 }
 
 /**
+ * How far below the menu price a staff-typed line price is, in percent of the
+ * menu price for that same portion. Zero or negative when the line is at or
+ * above the menu price — a surcharge is a different decision, not a discount.
+ */
+export function linePriceDiscountPercent(
+  unitCharged: number,
+  unitList: number,
+): number {
+  if (unitList <= 0) return 0;
+  const below = unitList - unitCharged;
+  if (below <= 0) return 0;
+  return round2((below / unitList) * 100);
+}
+
+/**
+ * Guardrails for a staff-typed line price (the HALF/FULL/CUSTOM price a waiter
+ * types on a bill). A price below the menu price is a manual discount in
+ * substance and answers to the same cap and reason rule as one typed at
+ * checkout; a price above it is a surcharge and is deliberately unrestricted
+ * (owner decision 2026-12-15: Variant A, surcharges allowed).
+ *
+ * Measured per line, against the menu price of the same portion — that is the
+ * only baseline a line has. A CUSTOM portion is measured against the item's own
+ * price: a staff-typed "half portion" at 50 for a 100 item is a 50 % discount and
+ * must be capped, while a larger custom portion above the item price is a
+ * surcharge and stays free.
+ */
+export function assertLinePriceAllowed(args: {
+  /** What the line is actually charged per unit. */
+  unitCharged: number;
+  /** What the menu would charge for the same portion; 0 when it has none. */
+  unitList: number;
+  /** Restaurant cap in percent; 100 means no cap. */
+  maxPercent: number;
+  requireReason: boolean;
+  reason?: string;
+  /** discounts.unlimited, or an owner/administrator. */
+  mayExceedCap: boolean;
+}): void {
+  const percent = linePriceDiscountPercent(args.unitCharged, args.unitList);
+  if (percent > 0 && !args.mayExceedCap && percent > args.maxPercent) {
+    throw new BadRequestException(
+      `A typed price this far below the menu price needs a manager - this line is ${percent}% below (limit ${args.maxPercent}%)`,
+    );
+  }
+  if (percent > 0 && args.requireReason && !args.reason?.trim()) {
+    throw new BadRequestException(
+      'Enter a reason for the typed price on this line',
+    );
+  }
+}
+
+/**
  * Discount guardrails for a manual (cashier-entered) discount.
  *
  * The cap is a share of the bill subtotal, so a flat amount is compared by its

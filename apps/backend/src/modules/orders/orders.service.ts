@@ -44,6 +44,7 @@ import { joinOrderNotes } from './order-notes';
 import {
   affordableLoyaltyPoints,
   computeBill,
+  assertLinePriceAllowed,
   assertManualDiscountAllowed,
   discountPercentOf,
   manualDiscountEntry,
@@ -187,6 +188,61 @@ export class OrdersService {
     return branch?.taxMode ?? 'INCLUSIVE';
   }
 
+  /**
+   * The restaurant's rules for pricing a line below the menu price. A typed
+   * price is a manual discount in substance, so it answers to the same two
+   * settings a checkout discount does (owner decision 2026-12-15).
+   */
+  private async linePricePolicy(branchId: string): Promise<{
+    maxPercent: number;
+    requireReason: boolean;
+  }> {
+    const branch = await this.prisma.branch.findUnique({
+      where: { id: branchId },
+      select: {
+        restaurant: {
+          select: {
+            maxManualDiscountPercent: true,
+            requireDiscountReason: true,
+          },
+        },
+      },
+    });
+    return {
+      maxPercent: Number(branch?.restaurant.maxManualDiscountPercent ?? 100),
+      requireReason: branch?.restaurant.requireDiscountReason ?? false,
+    };
+  }
+
+  /**
+   * Applies the line-price rule to every typed price on a basket. Only lines
+   * whose price differs from the menu price are checked, so an ordinary order
+   * pays no extra query beyond the one policy lookup the caller already did.
+   */
+  private assertTypedLinePrices(
+    lineInputs: {
+      cartItem: CartItemDto;
+      priced: { lineTotal: number };
+      listUnitPrice: number;
+    }[],
+    policy: { maxPercent: number; requireReason: boolean },
+    mayExceedCap: boolean,
+  ): void {
+    for (const line of lineInputs) {
+      if (line.cartItem.customPrice == null) continue;
+      assertLinePriceAllowed({
+        unitCharged: round2(
+          Number(line.priced.lineTotal) / line.cartItem.quantity,
+        ),
+        unitList: round2(line.listUnitPrice),
+        maxPercent: policy.maxPercent,
+        requireReason: policy.requireReason,
+        reason: line.cartItem.customPriceReason,
+        mayExceedCap,
+      });
+    }
+  }
+
   async createOrder(
     branchId: string,
     userId: string,
@@ -218,6 +274,9 @@ export class OrdersService {
        * other channel (kiosk, QR menu, integrations, sync, MCP) passes no
        * flag, so client-typed prices are rejected in buildLine. */
       allowCustomLinePrices?: boolean;
+      /** discounts.unlimited, or an owner/administrator: may price a line
+       * further below the menu price than the restaurant's cap allows. */
+      mayExceedLinePriceCap?: boolean;
     } = {},
   ) {
     const channel = options.channel ?? 'STAFF';
@@ -323,6 +382,16 @@ export class OrdersService {
       ),
     );
     const totals = computeOrderTotals(lineInputs.map((l) => l.priced));
+    // A typed price below the menu price is a manual discount in substance
+    // (owner decision 2026-12-15, Variant A: surcharges unrestricted). Checked
+    // before anything is written, so a refused line creates no order at all.
+    if (lineInputs.some((l) => l.cartItem.customPrice != null)) {
+      this.assertTypedLinePrices(
+        lineInputs,
+        await this.linePricePolicy(branchId),
+        !!options.mayExceedLinePriceCap,
+      );
+    }
     if (options.minOrderAmount && totals.subtotal < options.minOrderAmount) {
       const money = moneyFormatter(currency);
       throw new BadRequestException(
@@ -595,6 +664,8 @@ export class OrdersService {
       websiteOnly?: boolean;
       /** See createOrder: staff-typed line prices need the explicit flag. */
       allowCustomLinePrices?: boolean;
+      /** See createOrder: discounts.unlimited / owner may exceed the cap. */
+      mayExceedLinePriceCap?: boolean;
       /** Who is adding the lines, for the audit trail. Null for guest channels. */
       actorId?: string | null;
     } = {},
@@ -653,6 +724,18 @@ export class OrdersService {
         recipeVersionByStockIng,
       ),
     );
+
+    // Same rule as createOrder: a typed price below the menu price answers to
+    // the restaurant's discount cap and reason requirement (owner decision
+    // 2026-12-15, Variant A — surcharges stay unrestricted). Checked before the
+    // transaction, so a refused line adds nothing to the bill.
+    if (lineInputs.some((l) => l.cartItem.customPrice != null)) {
+      this.assertTypedLinePrices(
+        lineInputs,
+        await this.linePricePolicy(branchId),
+        !!options.mayExceedLinePriceCap,
+      );
+    }
 
     const updated = await this.prisma.$transaction(async (tx) => {
       await this.assertOrderEditableInTx(tx, orderId);

@@ -326,6 +326,7 @@ export class OrdersController {
     // as typing a discount or coupon onto the bill (see assertMayAdjust).
     return this.ordersService.createOrder(branchId, user.id, body as never, {
       allowCustomLinePrices: user.permissions.includes('discounts.apply'),
+      mayExceedLinePriceCap: mayExceedDiscountCap(user),
     });
   }
 
@@ -342,6 +343,7 @@ export class OrdersController {
     const { items } = body as { items: never };
     return this.ordersService.addItems(branchId, id, items, {
       allowCustomLinePrices: user.permissions.includes('discounts.apply'),
+      mayExceedLinePriceCap: mayExceedDiscountCap(user),
       actorId: user.id,
     });
   }

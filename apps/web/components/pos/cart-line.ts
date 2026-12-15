@@ -16,6 +16,9 @@ export interface Portion {
   // Only for CUSTOM: staff-typed label and unit price.
   customLabel?: string;
   customPrice?: number;
+  // Why this line is priced below the menu price. The server requires it when
+  // the restaurant sets requireDiscountReason; a surcharge needs none.
+  customPriceReason?: string;
 }
 
 const PORTION_LABELS: Record<PortionKind, string> = { HALF: "Half", FULL: "Full", CUSTOM: "Custom" };

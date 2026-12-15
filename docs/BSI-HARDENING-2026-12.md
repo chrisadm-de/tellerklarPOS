@@ -27,52 +27,34 @@ only claims that survived verification.
 | Low | `verifactu.service.ts:636` | `verifyChain` filters by NIF not branch; `rehash` blanks unstored fields so field tampering is undetectable. | CON.8 |
 | Low | payment/aggregator webhooks | Decrypt failures swallowed as generic 401; no signature-failure or key-rotation event anywhere. | DER.1 |
 
-### Open by product decision
+### Typed line prices: decided and implemented (Variant A, surcharges allowed)
 
-A typed line price (`customPrice`) is still not capped and does not require a
-reason. It now needs `discounts.apply` and every deviation is audited, but
-`maxManualDiscountPercent` and `requireDiscountReason` apply only to the bill
--level discount fields, never to a line price. Two variants are on the table
-for the owner to choose; neither is implemented.
+Owner decision 2026-12-15: Variant A, with a surcharge above the menu price left
+free. A typed line price below the menu price of the same portion is a manual
+discount in substance and answers to the same cap and reason rule a checkout
+discount does; a price above it is an upcharge and is not limited.
 
-#### Variant A — a line price is a discount
+Implemented in `settlement.ts` (`linePriceDiscountPercent`,
+`assertLinePriceAllowed`), wired through `createOrder` and `addItems`, and
+carried to the client as `customPriceReason` on the cart item (stripped from the
+public cart schema, like `customPrice` itself).
 
-Measure the deviation as a percentage against the menu price of the same
-portion and run it through the existing `assertManualDiscountAllowed`: same
-cap, same reason requirement, same `discounts.unlimited` escape.
+- The cap is the existing `maxManualDiscountPercent`; `discounts.unlimited` and
+  owner/administrator may exceed it (`mayExceedDiscountCap` in the controller).
+- The reason is required when the restaurant sets `requireDiscountReason`, and
+  only for a line that is actually below the menu price.
+- Both are measured per line against the menu price of the same portion. A
+  CUSTOM portion is measured against the item's own price, so "half portion for
+  half the price" is a 50 % discount and is capped; a larger custom portion is a
+  surcharge and stays free.
+- The check runs before anything is written, so a refused line creates no order
+  and adds nothing to a bill.
 
-- Pros: one rule for every manual price reduction, which owners already know;
-  no new setting, no migration, no new permission key.
-- Cons: the cap applies per line, not per bill — ten lines at 4 % slip under a
-  5 % cap.
-- Cost: a `reason` field on the add-items DTO, enforced server-side once the
-  deviation crosses the cap.
-
-#### Variant B — its own, stricter right
-
-A new permission key (`prices.override`) plus a separate setting
-`maxLinePriceDeviationPercent`, with the reason always required.
-
-- Pros: `maxLinePriceDeviationPercent = 0` forbids typed prices outright
-  without touching discounts at all.
-- Cons: more surface — new setting, new key, role defaults to migrate; two
-  neighbouring concepts for "charging less than the menu".
-
-#### Both variants must answer the same two questions
-
-1. **A price above the menu price.** Treat a surcharge as a deviation (same
-   limit, same reason) — recommended, because a typed price is a manual pricing
-   decision in either direction — or allow it freely, or forbid it outright so
-   surcharges have to live in their own menu item.
-2. **CUSTOM portions have no menu price** to measure against, so neither
-   variant can cap them by percentage. Recommended: CUSTOM requires the
-   stronger right (Variant B) while typed HALF/FULL prices run as a discount
-   (Variant A); the alternative is to retire the CUSTOM portion entirely.
-
-**Recommendation:** Variant A, with surcharges treated as deviations. It closes
-the gap with the rule the codebase already enforces everywhere else and adds no
-new concept to learn. Take Variant B only if owners need to switch typed prices
-off while keeping ordinary discounts.
+Known consequence, accepted with the decision: the cap applies per line, not
+per bill, so several lines each just under the cap can add up to more than the
+cap on the bill as a whole. Variant B (a separate `prices.override` key with its
+own setting) remains the option if owners later need to switch typed prices off
+without touching ordinary discounts.
 
 ## Findings discarded after reading the code
 
@@ -123,6 +105,16 @@ off while keeping ordinary discounts.
    SAVEPOINT. The anchor is the restaurant that set the server up, resolved per
    push; a single-restaurant install resolves no anchor and behaves exactly as
    before. `permissions` and `gateway_webhook_events` are global by design.
+7. **A typed price below the menu price is capped and needs a reason**
+   (`settlement.ts`, `orders.service.ts`, `packages/types`). Owner decision
+   2026-12-15: Variant A. `assertLinePriceAllowed` measures the deviation per
+   line against the menu price of the same portion and applies the existing
+   `maxManualDiscountPercent` / `requireDiscountReason` settings, with the same
+   `discounts.unlimited` escape. A surcharge above the menu price stays free. A
+   CUSTOM portion is measured against the item's own price. The check runs
+   before anything is written, so a refused line creates no order and adds
+   nothing to a bill. Detail and the accepted consequence are in the section
+   below.
 
 ## Verification split
 

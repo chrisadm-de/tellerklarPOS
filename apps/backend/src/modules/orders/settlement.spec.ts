@@ -2,9 +2,11 @@ import { BadRequestException } from '@nestjs/common';
 import { priceLine } from './pricing';
 import {
   affordableLoyaltyPoints,
+  assertLinePriceAllowed,
   assertManualDiscountAllowed,
   computeBill,
   discountPercentOf,
+  linePriceDiscountPercent,
   manualDiscountEntry,
   settlePayments,
 } from './settlement';
@@ -454,5 +456,84 @@ describe('settlePayments - gift card is not a client tender line', () => {
       payments: [{ method: 'STORE_CREDIT', amount: 40 }],
     });
     expect(s).toMatchObject({ fullyPaid: true, paidNow: 40, balanceAfter: 0 });
+  });
+});
+
+// A typed line price is a manual discount in substance when it is BELOW the
+// menu price, and answers to the same cap and reason rule as one typed at
+// checkout. A price above the menu price is a surcharge and stays free
+// (owner decision 2026-12-15: Variant A, surcharges allowed).
+describe('linePriceDiscountPercent', () => {
+  it('measures how far below the menu price a line is', () => {
+    expect(linePriceDiscountPercent(50, 100)).toBe(50);
+    expect(linePriceDiscountPercent(95, 100)).toBe(5);
+    expect(linePriceDiscountPercent(100, 100)).toBe(0);
+  });
+
+  it('reports no discount for a surcharge', () => {
+    expect(linePriceDiscountPercent(120, 100)).toBe(0);
+  });
+
+  it('cannot divide by a missing baseline', () => {
+    expect(linePriceDiscountPercent(50, 0)).toBe(0);
+  });
+});
+
+describe('assertLinePriceAllowed', () => {
+  const base = {
+    unitCharged: 100,
+    unitList: 100,
+    maxPercent: 10,
+    requireReason: false,
+    mayExceedCap: false,
+  };
+
+  it('allows a line at the menu price', () => {
+    expect(() => assertLinePriceAllowed(base)).not.toThrow();
+  });
+
+  it('allows a line just inside the cap', () => {
+    expect(() =>
+      assertLinePriceAllowed({ ...base, unitCharged: 90 }),
+    ).not.toThrow();
+  });
+
+  it('refuses a line further below the menu price than the cap', () => {
+    expect(() => assertLinePriceAllowed({ ...base, unitCharged: 80 })).toThrow(
+      /needs a manager/,
+    );
+  });
+
+  it('lets an owner / unlimited grant go past the cap', () => {
+    expect(() =>
+      assertLinePriceAllowed({ ...base, unitCharged: 1, mayExceedCap: true }),
+    ).not.toThrow();
+  });
+
+  it('allows a surcharge above the menu price without a cap or a reason', () => {
+    expect(() =>
+      assertLinePriceAllowed({
+        ...base,
+        unitCharged: 250,
+        requireReason: true,
+      }),
+    ).not.toThrow();
+  });
+
+  it('requires a reason only when configured and the line is below the menu price', () => {
+    const req = { ...base, maxPercent: 100, requireReason: true };
+    expect(() => assertLinePriceAllowed({ ...req, unitCharged: 90 })).toThrow(
+      /reason/,
+    );
+    expect(() =>
+      assertLinePriceAllowed({ ...req, unitCharged: 90, reason: '  ' }),
+    ).toThrow(/reason/);
+    expect(() =>
+      assertLinePriceAllowed({
+        ...req,
+        unitCharged: 90,
+        reason: 'Staff meal',
+      }),
+    ).not.toThrow();
   });
 });

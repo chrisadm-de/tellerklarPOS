@@ -59,12 +59,15 @@ function ModifierPickerBody({
   pauseLabel,
   formatPrice,
   allowCustom,
+  requirePriceReason = false,
   onConfirm,
 }: {
   item: PickerItem;
   pauseLabel?: string;
   formatPrice: (amount: number | string) => string;
   allowCustom: boolean;
+  /** The restaurant asks for a reason when a line is priced below the menu. */
+  requirePriceReason?: boolean;
   onConfirm: (modifierIds: string[], modifierLabel: string, portion?: Portion) => void;
 }) {
   const fmt = useStaffFormat();
@@ -79,7 +82,25 @@ function ModifierPickerBody({
     CUSTOM: "",
   });
   const customPrice = prices[portionKind];
+  const [priceReason, setPriceReason] = useState("");
   const [selected, setSelected] = useState<Record<string, Set<string>>>(() => defaultSelection(item));
+
+  // What the menu charges for the portion the cashier is about to price. The
+  // server rejects a typed price below this by more than the restaurant's cap
+  // unless it carries a reason (settlement.ts, assertLinePriceAllowed). A
+  // CUSTOM portion is measured against the item's own full price.
+  const listPrice = (() => {
+    if (portionKind === "HALF") return Number(item.halfPrice ?? 0);
+    return Number(item.price ?? 0);
+  })();
+  const typedPrice = Number(customPrice);
+  const belowMenu =
+    customPrice.trim() !== "" &&
+    Number.isFinite(typedPrice) &&
+    typedPrice >= 0 &&
+    listPrice > 0 &&
+    typedPrice < listPrice;
+  const needsReason = requirePriceReason && belowMenu;
 
   const groups = item.modifierGroups.map((g) => g.modifierGroup);
 
@@ -105,10 +126,17 @@ function ModifierPickerBody({
         toast.error(t("Enter a price for the {value} portion", { value: fmt.code(portionKind) }));
         return;
       }
+      // Caught here as well as on the server, so the cashier learns about it
+      // before the cart is submitted, not from a rejected order.
+      if (needsReason && priceReason.trim() === "") {
+        toast.error(t("Enter a reason for the typed price"));
+        return;
+      }
+      const reason = priceReason.trim() || undefined;
       portion =
         portionKind === "CUSTOM"
-          ? { kind: "CUSTOM", customLabel: customLabel.trim() || undefined, customPrice: price }
-          : { kind: portionKind, customPrice: price };
+          ? { kind: "CUSTOM", customLabel: customLabel.trim() || undefined, customPrice: price, customPriceReason: reason }
+          : { kind: portionKind, customPrice: price, customPriceReason: reason };
     }
     for (const group of groups) {
       const count = selected[group.id]?.size ?? 0;
@@ -187,6 +215,18 @@ function ModifierPickerBody({
                 aria-label={t("{value} portion price", { value: fmt.code(portionKind) })}
               />
             </div>
+            {/* Only shown when it is actually required: a price below the menu
+                price, in a restaurant that asks for a reason. A surcharge never
+                asks, and a price at the menu price is no discount at all. */}
+            {needsReason && (
+              <Input
+                placeholder={t("Reason for the lower price")}
+                maxLength={200}
+                value={priceReason}
+                onChange={(e) => setPriceReason(e.target.value)}
+                aria-label={t("Reason for the typed price")}
+              />
+            )}
           </div>
         )}
         {groups.map((group) => (
@@ -248,6 +288,7 @@ export function ModifierPickerDialog({
   onOpenChange,
   onConfirm,
   allowCustom = false,
+  requirePriceReason = false,
 }: {
   item: PickerItem | null;
   pauseLabel?: string;
@@ -256,6 +297,8 @@ export function ModifierPickerDialog({
   onOpenChange: (open: boolean) => void;
   onConfirm: (modifierIds: string[], modifierLabel: string, portion?: Portion) => void;
   allowCustom?: boolean;
+  /** Restaurant asks for a reason when a line is priced below the menu price. */
+  requirePriceReason?: boolean;
 }) {
   const fmt = useStaffFormat();
   return (
@@ -268,6 +311,7 @@ export function ModifierPickerDialog({
             pauseLabel={pauseLabel}
             formatPrice={formatPrice ?? fmt.currency}
             allowCustom={allowCustom}
+            requirePriceReason={requirePriceReason}
             onConfirm={(modifierIds, label, portion) => {
               onConfirm(modifierIds, label, portion);
               onOpenChange(false);
