@@ -142,6 +142,11 @@ services:
     image: ghcr.io/chrisadm-de/tellerklar-web:${APP_VERSION:-dev}
     container_name: tellerklar-restaurant-web
     restart: unless-stopped
+    environment:
+      # CSP: Report-Only by default. After checking csp-reports for a while
+      # with zero unexpected violations, set CSP_ENFORCE=1 to make the policy
+      # blocking (see docs/WEB-CSP.md).
+      CSP_ENFORCE: "${CSP_ENFORCE:-}"
     ports:
       - "${HOST_PORT:-1995}:3000"
     depends_on:
@@ -165,7 +170,10 @@ services:
       UPDATER_TOKEN: "${UPDATER_TOKEN:?set UPDATER_TOKEN in .env (openssl rand -hex 32)}"
       TARGET_CONTAINERS: "tellerklar-restaurant-backend,tellerklar-restaurant-web"
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
+      # :ro: the updater talks to the Docker Engine API through the socket; it
+      # never needs the filesystem view of the mount, so a compromised sidecar
+      # cannot rewrite any other bind-mount source (BSI APP.3.2).
+      - /var/run/docker.sock:/var/run/docker.sock:ro
 
 volumes:
   pg_data:

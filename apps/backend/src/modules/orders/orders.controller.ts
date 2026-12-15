@@ -322,7 +322,11 @@ export class OrdersController {
     @Body() body: unknown,
   ) {
     await this.branchAccess.assertAccess(user.restaurantId, branchId);
-    return this.ordersService.createOrder(branchId, user.id, body as never);
+    // Staff-typed line prices are a discount-level privilege: the same gate
+    // as typing a discount or coupon onto the bill (see assertMayAdjust).
+    return this.ordersService.createOrder(branchId, user.id, body as never, {
+      allowCustomLinePrices: user.permissions.includes('discounts.apply'),
+    });
   }
 
   @Auth('orders.edit')
@@ -336,7 +340,9 @@ export class OrdersController {
   ) {
     await this.branchAccess.assertAccess(user.restaurantId, branchId);
     const { items } = body as { items: never };
-    return this.ordersService.addItems(branchId, id, items);
+    return this.ordersService.addItems(branchId, id, items, {
+      allowCustomLinePrices: user.permissions.includes('discounts.apply'),
+    });
   }
 
   // Staff decide to send a table order to the kitchen without waiting for the online payment (the guest is

@@ -5,6 +5,12 @@ it does not block scripts or provide enforced CSP protection yet.** This is inte
 for existing restaurant installs, including plain HTTP on a LAN. Do not change the
 header to enforcement solely because the build or login page passes.
 
+An install that has watched `CSP-Report` traffic for a while with zero unexpected
+violations can opt into enforcement by setting `CSP_ENFORCE=1` for the `web` service
+(docker-compose.yml passes it through; unset keeps Report-Only). The nonce machinery
+is identical in both modes — enforcement only changes which response header carries
+the policy.
+
 This completes the nonce/reporting integration introduced in #223 and follows the
 acceptance criteria in #196. The backend's helmet policy remains separate.
 

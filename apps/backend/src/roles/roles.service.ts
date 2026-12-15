@@ -9,6 +9,7 @@ import type {
   SessionUser,
   UpdateRoleDto,
 } from '@tellerklar-restaurant/types';
+import { STAFF_ROLES } from '@tellerklar-restaurant/types';
 import { AuditService } from '../audit/audit.service';
 import {
   assertMayGrantKeys,
@@ -56,6 +57,15 @@ export class RolesService {
     dto: CreateRoleDto,
     actor: SessionUser,
   ) {
+    // Role name is a security signal elsewhere in the code (privilege ceiling,
+    // last-active-owner checks, backup requireOwner all key on the literal
+    // name 'OWNER'), and it is immutable once created. A custom role must
+    // never be minted under a seeded system name (BSI ORP.4).
+    if ((STAFF_ROLES as readonly string[]).includes(dto.name)) {
+      throw new BadRequestException(
+        'That role name is reserved for system roles',
+      );
+    }
     assertMayGrantKeys(actor, dto.permissionKeys);
     const permissions = await this.assertPermissionKeysValid(
       dto.permissionKeys,

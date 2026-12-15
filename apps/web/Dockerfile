@@ -49,5 +49,10 @@ COPY --from=builder /repo/apps/web/public ./apps/web/public
 COPY --from=builder /repo/apps/web/.next/standalone ./
 COPY --from=builder /repo/apps/web/.next/static ./apps/web/.next/static
 
+# Run as the image's unprivileged `node` user (uid 1000): the standalone
+# server only needs to read these files and bind a high port (3000), so
+# nothing in the runtime stage requires uid 0 (BSI APP.3.2 / CON.8).
+USER node
+
 EXPOSE 3000
 CMD ["node", "apps/web/server.js"]

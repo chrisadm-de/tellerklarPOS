@@ -31,7 +31,13 @@ export function proxy(request: NextRequest) {
     request: { headers: requestHeaders },
   });
   // Report-Only on the response: violations are reported, not enforced.
-  response.headers.set("Content-Security-Policy-Report-Only", csp);
+  // CSP_ENFORCE=1 flips this to an enforced header for installs that have
+  // observed clean reports (see docs/WEB-CSP.md — do not enable it blindly).
+  if (process.env.CSP_ENFORCE === "1") {
+    response.headers.set("Content-Security-Policy", csp);
+  } else {
+    response.headers.set("Content-Security-Policy-Report-Only", csp);
+  }
   // A cached HTML document would reuse a nonce or mismatch a fresh header.
   // Build assets remain immutable/cacheable because the matcher excludes them.
   response.headers.set("Cache-Control", "private, no-store");

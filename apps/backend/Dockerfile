@@ -97,6 +97,17 @@ COPY --from=builder /repo/packages/types/dist ./packages/types/dist
 COPY --from=builder /repo/packages/types/package.json ./packages/types/package.json
 COPY --from=builder /repo/packages/types/node_modules ./packages/types/node_modules
 
+# Run as the image's unprivileged `node` user (BSI APP.3.2 / CON.8): the
+# process needs writable /data mounts, an npm cache for `npx` in the CMD, and
+# CAP_MKNOD (granted at container level by device_cgroup_rules in
+# docker-compose.yml) for the on-demand /dev/usb/lp* printer nodes — but not
+# uid 0. Compose's named volumes are root-owned on first use; the chown here
+# covers only the fresh-image case, and compose copies the ownership of the
+# image path when it initialises an empty named volume.
+RUN mkdir -p /data/uploads /data/state /home/node/.npm \
+  && chown -R node:node /data /home/node/.npm
+USER node
+
 WORKDIR /repo/apps/backend
 EXPOSE 4000
 CMD ["sh", "-c", "npx prisma migrate deploy && node dist/src/main.js"]

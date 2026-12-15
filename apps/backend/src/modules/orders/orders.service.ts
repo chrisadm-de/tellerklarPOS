@@ -213,6 +213,11 @@ export class OrdersService {
       /** Table self-ordering: how the guest will pay, and whether the kitchen waits for an online payment. */
       payIntent?: 'CASH' | 'ONLINE';
       heldForPayment?: boolean;
+      /** Staff-typed line prices (customPrice): only when the caller is the
+       * orders controller, which has already checked discounts.apply. Every
+       * other channel (kiosk, QR menu, integrations, sync, MCP) passes no
+       * flag, so client-typed prices are rejected in buildLine. */
+      allowCustomLinePrices?: boolean;
     } = {},
   ) {
     const channel = options.channel ?? 'STAFF';
@@ -313,7 +318,7 @@ export class OrdersService {
         menuItemById,
         modifierById,
         taxMode,
-        channel !== 'ONLINE',
+        channel !== 'ONLINE' && !!options.allowCustomLinePrices,
         recipeVersionByStockIng,
       ),
     );
@@ -568,7 +573,12 @@ export class OrdersService {
     branchId: string,
     orderId: string,
     items: CartItemDto[],
-    options: { enforceModifierLimits?: boolean; websiteOnly?: boolean } = {},
+    options: {
+      enforceModifierLimits?: boolean;
+      websiteOnly?: boolean;
+      /** See createOrder: staff-typed line prices need the explicit flag. */
+      allowCustomLinePrices?: boolean;
+    } = {},
   ) {
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, branchId },
@@ -618,7 +628,9 @@ export class OrdersService {
         menuItemById,
         modifierById,
         taxMode,
-        !options.websiteOnly && !options.enforceModifierLimits,
+        !options.websiteOnly &&
+          !options.enforceModifierLimits &&
+          !!options.allowCustomLinePrices,
         recipeVersionByStockIng,
       ),
     );
@@ -3068,8 +3080,16 @@ export class OrdersService {
 
     // Portion decides the base price and a label baked into the name
     // snapshot, so KOTs, receipts, KDS and reports all show "(Half)" etc.
+    // A client-typed price is a server-side privilege (discounts.apply at
+    // the controller): when the gate is closed any customPrice is rejected
+    // loudly, never silently ignored or applied (BSI APP.3.1/CON.8).
     let portionBase = Number(menuItem.price);
     let portionSuffix = '';
+    if (!allowCustomPortion && cartItem.customPrice != null) {
+      throw new BadRequestException(
+        'Typing a price on a line requires the discount permission',
+      );
+    }
     if (cartItem.portion === 'HALF' || cartItem.portion === 'FULL') {
       if (menuItem.halfPrice == null) {
         throw new BadRequestException(

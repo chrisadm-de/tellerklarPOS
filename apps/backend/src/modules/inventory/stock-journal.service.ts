@@ -854,11 +854,18 @@ export class StockJournalService {
   }
 
   async exportCsv(branchId: string, f: JournalFilters) {
-    const { items } = await this.list(branchId, {
-      ...f,
-      take: 500,
-      cursor: undefined,
-    });
+    // An audit export must be complete: page through the whole range instead
+    // of silently capping at one window (BSI CON.6 / APP.3.3 — a truncated
+    // ledger looks exactly like a complete one).
+    const items: Awaited<ReturnType<typeof this.list>>['items'] = [];
+    let cursor: string | undefined;
+    // Bounded: a ledger beyond this page count degrades the endpoint anyway.
+    for (let page = 0; page < 1000; page++) {
+      const result = await this.list(branchId, { ...f, cursor });
+      items.push(...result.items);
+      if (!result.nextCursor) break;
+      cursor = result.nextCursor;
+    }
     const places = new Map(
       (await this.prisma.stockLocation.findMany({ where: { branchId } })).map(
         (p) => [p.id, p.name],
