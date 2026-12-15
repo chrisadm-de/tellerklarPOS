@@ -32,6 +32,23 @@ import { buildInvoiceCii } from './cii-writer';
 
 const MAX_SEQUENTIAL_ATTEMPTS = 50;
 
+/**
+ * True when `e` is the unique-index violation on the invoice number — the one
+ * clash that a retry can fix. `meta.target` is a field list on Postgres, but the
+ * shape is not guaranteed, so it is read defensively rather than stringified
+ * (String() on the array or object would produce "[object Object]" and never
+ * match).
+ */
+function isInvoiceNumberClash(e: unknown): boolean {
+  if (!(e instanceof Prisma.PrismaClientKnownRequestError)) return false;
+  if (e.code !== 'P2002') return false;
+  const target: unknown = e.meta?.target;
+  const fields = Array.isArray(target) ? target : [target];
+  return fields.some(
+    (f) => typeof f === 'string' && f.includes('invoiceNumber'),
+  );
+}
+
 @Injectable()
 export class InvoicesService {
   private readonly logger = new Logger(InvoicesService.name);
@@ -114,58 +131,60 @@ export class InvoicesService {
     const dueAt = new Date(issuedAt);
     dueAt.setDate(dueAt.getDate() + dto.dueDays);
 
-    const invoice = await this.prisma.$transaction(async (tx) => {
-      const invoiceNumber = await this.nextInvoiceNumber(tx, dto.branchId);
-      const created = await tx.outgoingInvoice.create({
-        data: {
-          branchId: dto.branchId,
-          customerId: dto.customerId,
-          orderId: dto.orderId ?? null,
-          invoiceNumber,
-          issuedAt,
-          dueAt,
-          buyerName: customer.billingName!,
-          buyerLine1: customer.billingLine1!,
-          buyerCity: customer.billingCity!,
-          buyerZip: customer.billingZip!,
-          buyerCountryCode: customer.billingCountryCode!,
-          buyerVatId: customer.billingVatId || null,
-          buyerEmail: customer.billingEmail || customer.email || null,
-          buyerReference: dto.buyerReference || null,
-          currency: 'EUR',
-          netTotal: totals.netTotal,
-          taxTotal: totals.taxTotal,
-          grossTotal: totals.grossTotal,
-          status: 'ISSUED',
-          lines: {
-            create: lines.map((l) => ({
-              position: l.position,
-              description: l.description,
-              quantity: l.quantity,
-              unitNet: l.unitNet,
-              vatRate: l.vatRate,
-              lineNet: l.lineNet,
-              lineTax: l.lineTax,
-            })),
+    const invoice = await this.issueWithNumberRetry(() =>
+      this.prisma.$transaction(async (tx) => {
+        const invoiceNumber = await this.nextInvoiceNumber(tx, dto.branchId);
+        const created = await tx.outgoingInvoice.create({
+          data: {
+            branchId: dto.branchId,
+            customerId: dto.customerId,
+            orderId: dto.orderId ?? null,
+            invoiceNumber,
+            issuedAt,
+            dueAt,
+            buyerName: customer.billingName!,
+            buyerLine1: customer.billingLine1!,
+            buyerCity: customer.billingCity!,
+            buyerZip: customer.billingZip!,
+            buyerCountryCode: customer.billingCountryCode!,
+            buyerVatId: customer.billingVatId || null,
+            buyerEmail: customer.billingEmail || customer.email || null,
+            buyerReference: dto.buyerReference || null,
+            currency: 'EUR',
+            netTotal: totals.netTotal,
+            taxTotal: totals.taxTotal,
+            grossTotal: totals.grossTotal,
+            status: 'ISSUED',
+            lines: {
+              create: lines.map((l) => ({
+                position: l.position,
+                description: l.description,
+                quantity: l.quantity,
+                unitNet: l.unitNet,
+                vatRate: l.vatRate,
+                lineNet: l.lineNet,
+                lineTax: l.lineTax,
+              })),
+            },
           },
-        },
-        include: { lines: { orderBy: { position: 'asc' } } },
-      });
+          include: { lines: { orderBy: { position: 'asc' } } },
+        });
 
-      await this.fiskaltrustDe.recordInvoice(tx, {
-        id: created.id,
-        invoiceNumber: created.invoiceNumber,
-        branchId: created.branchId,
-        issuedAt: created.issuedAt,
-        currency: created.currency,
-        netTotal: created.netTotal,
-        taxTotal: created.taxTotal,
-        grossTotal: created.grossTotal,
-        lines: created.lines,
-      });
+        await this.fiskaltrustDe.recordInvoice(tx, {
+          id: created.id,
+          invoiceNumber: created.invoiceNumber,
+          branchId: created.branchId,
+          issuedAt: created.issuedAt,
+          currency: created.currency,
+          netTotal: created.netTotal,
+          taxTotal: created.taxTotal,
+          grossTotal: created.grossTotal,
+          lines: created.lines,
+        });
 
-      return created;
-    });
+        return created;
+      }),
+    );
 
     this.logger.log(
       `B2B invoice ${invoice.invoiceNumber} issued (gross ${totals.grossTotal} EUR)`,
@@ -175,20 +194,32 @@ export class InvoicesService {
   }
 
   /**
-   * Per-branch sequential number BRANCH-YYYY-####. The unique index
-   * (outgoing_invoices_branchId_invoiceNumber_key) is the only hard guard.
+   * Per-branch sequential number BRANCH-YYYY-####.
    *
-   * The candidate loop below is NOT a collision retry: it probes for an already
-   * taken number before inserting. Two issues that read the same highest number
-   * at the same time both pick the same candidate, and the loser's INSERT then
-   * aborts the whole transaction with P2002 — the caller gets an error and no
-   * invoice. verifactu avoids exactly this with pg_advisory_xact_lock. Known gap,
-   * see docs/BSI-HARDENING-2026-12.md.
+   * Two mechanisms keep it gap-free and collision-free, and they are not
+   * redundant. The advisory lock serialises concurrent issues of the same
+   * branch, so nobody reads a highest number that another transaction is about
+   * to consume — the same approach verifactu takes for its chain. The unique
+   * index (outgoing_invoices_branchId_invoiceNumber_key) stays as the last
+   * word, and create() retries once on it if two processes ever slip past the
+   * lock (a lock can be lost on connection reset, a retry cannot).
+   *
+   * The highest number is computed numerically over the numbers that actually
+   * parse, not lexically over the strings. Lexical ordering is wrong across
+   * mixed widths ("9999" > "10000"), and it is what made the old `0001a`
+   * fallback stick: an unparseable number sorted last, so every later issue
+   * returned it again and failed on the unique index forever. Unparseable
+   * numbers are now ignored rather than imitated, and the candidate loop below
+   * still refuses to hand out an exact string that already exists.
    */
   private async nextInvoiceNumber(
     tx: Prisma.TransactionClient,
     branchId: string,
   ): Promise<string> {
+    // Taken before the read, held until the transaction ends: that is what
+    // makes "read highest, insert highest+1" atomic. Keyed per branch so two
+    // branches never wait on each other.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice|${branchId}`}))`;
     const branch = await tx.branch.findUnique({
       where: { id: branchId },
       select: { name: true },
@@ -208,21 +239,22 @@ export class InvoicesService {
         .slice(0, 6)
         .toUpperCase() || 'INV'
     }-${year}-`;
-    const last = await tx.outgoingInvoice.findFirst({
-      where: { branchId, invoiceNumber: { startsWith: prefix } },
-      orderBy: { invoiceNumber: 'desc' },
-      select: { invoiceNumber: true },
-    });
-    const base = last ? Number(last.invoiceNumber.slice(prefix.length)) : 0;
+    // Numeric maximum of the numbers under this prefix. Casting is safe because
+    // the regex admits only digits; anything else (a legacy `0001a`) is skipped.
+    const pattern = `^${prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[0-9]+$`;
+    const highest = await tx.$queryRawUnsafe<{ n: bigint | null }[]>(
+      `SELECT max(substring("invoiceNumber" from $2)::bigint) AS n
+         FROM "outgoing_invoices"
+        WHERE "branchId" = $1 AND "invoiceNumber" ~ $3`,
+      branchId,
+      prefix.length + 1,
+      pattern,
+    );
+    const base = Number(highest[0]?.n ?? 0);
     // padStart(4) is presentation, not a cap: at 10000 the numbers simply grow
-    // to five digits. A width cap would collide/reuse numbers once passed; the
-    // descending lexical ordering of the lookup breaks only on MIXED widths
-    // ("9999" > "10000"), so the candidate-taken loop below is what actually
-    // keeps the allocation correct in that range.
-    if (Number.isNaN(base)) {
-      // Never reuse: an unparseable predecessor means start above it.
-      return `${prefix}0001a`;
-    }
+    // to five digits. The loop is what makes a hole (a number taken by a
+    // concurrent issue that slipped past the lock) survive as a gap instead of
+    // as a collision.
     for (let attempt = 0; attempt < MAX_SEQUENTIAL_ATTEMPTS; attempt++) {
       const candidate = `${prefix}${String(base + 1 + attempt).padStart(4, '0')}`;
       const taken = await tx.outgoingInvoice.findFirst({
@@ -232,6 +264,22 @@ export class InvoicesService {
       if (!taken) return candidate;
     }
     throw new BadRequestException('Could not allocate an invoice number');
+  }
+
+  /**
+   * Runs the issue transaction again when the unique index rejects the number.
+   * The transaction rolled back cleanly, so nothing was booked and the retry
+   * re-reads a fresh maximum. The advisory lock makes this unlikely; it exists
+   * so "rare" cannot mean "a manager sees a failed invoice".
+   */
+  private async issueWithNumberRetry<T>(run: () => Promise<T>): Promise<T> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await run();
+      } catch (e) {
+        if (attempt >= 2 || !isInvoiceNumberClash(e)) throw e;
+      }
+    }
   }
 
   async list(q: InvoiceListQueryDto): Promise<InvoiceDto[]> {

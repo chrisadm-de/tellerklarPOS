@@ -2,7 +2,6 @@ import {
   BadRequestException,
   Body,
   Controller,
-  Delete,
   Get,
   Param,
   Post,
@@ -19,10 +18,12 @@ import {
   cashMovementSchema,
   expenseSchema,
   periodClosingSchema,
+  reversalSchema,
   type CashClosingDto,
   type CashMovementDto,
   type ExpenseDto,
   type PeriodClosingDto,
+  type ReversalDto,
   type SessionUser,
 } from '@tellerklar-restaurant/types';
 import { Auth } from '../../common/decorators/auth.decorator';
@@ -151,16 +152,20 @@ export class AccountingController {
     res.send(body);
   }
 
+  // Cancelling is a counter-entry, not a delete: the voucher keeps its amount,
+  // category and reason, and drops out of every APPROVED sum (BSI CON.6).
   @Auth('accounting.manage')
-  @AuditAction('expense.deleted', 'Expense')
-  @Delete('expenses/:id')
-  async deleteExpense(
+  @AuditAction('expense.reversed', 'Expense')
+  @Post('expenses/:id/reverse')
+  @UsePipes(new ZodValidationPipe(reversalSchema))
+  async reverseExpense(
     @CurrentUser() u: SessionUser,
     @Query('branchId') branchId: string,
     @Param('id') id: string,
+    @Body() body: ReversalDto,
   ) {
     await this.access(u, branchId);
-    return this.accounting.deleteExpense(branchId, id);
+    return this.accounting.reverseExpense(branchId, id, u.id, body.reason);
   }
 
   @Auth('accounting.manage')
@@ -188,16 +193,20 @@ export class AccountingController {
     return this.accounting.listMovements(branchId, from, to);
   }
 
+  // A movement is cancelled by posting its mirror image, so the ledger keeps
+  // both rows and the day's expected cash nets to zero (BSI CON.6).
   @Auth('accounting.manage')
-  @AuditAction('cash.movement_deleted', 'CashMovement')
-  @Delete('movements/:id')
-  async deleteMovement(
+  @AuditAction('cash.movement_reversed', 'CashMovement')
+  @Post('movements/:id/reverse')
+  @UsePipes(new ZodValidationPipe(reversalSchema))
+  async reverseMovement(
     @CurrentUser() u: SessionUser,
     @Query('branchId') branchId: string,
     @Param('id') id: string,
+    @Body() body: ReversalDto,
   ) {
     await this.access(u, branchId);
-    return this.accounting.deleteMovement(branchId, id);
+    return this.accounting.reverseMovement(branchId, id, u.id, body.reason);
   }
 
   @Auth('accounting.manage')

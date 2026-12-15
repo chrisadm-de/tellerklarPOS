@@ -10,8 +10,9 @@ export interface ExpenseRow {
   amount: string;
   note: string | null;
   paidFromCash: boolean;
-  status: "PENDING" | "APPROVED" | "REJECTED";
+  status: "PENDING" | "APPROVED" | "REJECTED" | "REVERSED";
   decisionNote: string | null;
+  reversalReason?: string | null;
   createdBy?: { id: string; name: string };
 }
 export interface PettyCashEntryRow {
@@ -56,6 +57,8 @@ export interface CashMovementRow {
   amount: string;
   reason: string;
   note: string | null;
+  /** Set on the counter-row that cancels another movement. */
+  reversesId?: string | null;
 }
 export interface PeriodClosingRow {
   id: string;
@@ -251,7 +254,8 @@ export function useAccountingActions(branchId: string | null) {
       onSuccess: done,
     }),
     deleteExpense: useMutation({
-      mutationFn: (id: string) => api.delete(`/accounting/expenses/${id}?${q(branchId)}`),
+      mutationFn: ({ id, reason }: { id: string; reason: string }) =>
+        api.post(`/accounting/expenses/${id}/reverse?${q(branchId)}`, { reason }),
       onSuccess: done,
     }),
     closeDay: useMutation({
@@ -265,7 +269,8 @@ export function useAccountingActions(branchId: string | null) {
       onSuccess: done,
     }),
     deleteCashMovement: useMutation({
-      mutationFn: (id: string) => api.delete(`/accounting/movements/${id}?${q(branchId)}`),
+      mutationFn: ({ id, reason }: { id: string; reason: string }) =>
+        api.post(`/accounting/movements/${id}/reverse?${q(branchId)}`, { reason }),
       onSuccess: done,
     }),
     lockPeriod: useMutation({

@@ -75,6 +75,7 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
 const STATUS_BADGE: Record<string, string> = {
   PENDING: "Awaiting approval",
   REJECTED: "Rejected",
+  REVERSED: "Cancelled",
 };
 
 function Expenses({ branchId }: { branchId: string | null }) {
@@ -93,6 +94,8 @@ function Expenses({ branchId }: { branchId: string | null }) {
   // One key per attempt, renewed after success: a double tap or retry never adds a second expense.
   const [key, setKey] = useState(() => uuid());
   const [rejecting, setRejecting] = useState<string | null>(null);
+  // Cancelling is a counter-entry, so it asks for a reason like a rejection does.
+  const [reversing, setReversing] = useState<string | null>(null);
   const total = data?.filter((e) => e.status === "APPROVED").reduce((s, e) => s + Number(e.amount), 0) ?? 0;
   const { note: status, show, clear } = useStatusNote();
 
@@ -141,6 +144,18 @@ function Expenses({ branchId }: { branchId: string | null }) {
         </Card>
       )}
       <ReasonDialog
+        open={reversing !== null}
+        onOpenChange={(o) => !o && setReversing(null)}
+        title={t("Cancel this expense?")}
+        description={t("It stays on record with your reason, and stops counting in the day's cash, reports and journal. Nothing is deleted.")}
+        reasons={["Entered twice", "Wrong amount", "Wrong category", "Not a business cost"].map((reason) => t(reason))}
+        confirmLabel={t("Cancel expense")}
+        keepLabel={t("Go back")}
+        onSubmit={(reason) =>
+          deleteExpense.mutateAsync({ id: reversing as string, reason }).then(() => setReversing(null))
+        }
+      />
+      <ReasonDialog
         open={rejecting !== null}
         onOpenChange={(o) => !o && setRejecting(null)}
         title={t("Reject this expense?")}
@@ -185,9 +200,9 @@ function Expenses({ branchId }: { branchId: string | null }) {
                     </Badge>
                   )}
                   <span className="tabular-nums">{fmt.currency(e.amount)}</span>
-                  {canManage && (
-                    <Button size="sm" variant="outline" onClick={() => deleteExpense.mutate(e.id, { onError: (err) => toast.error(errMsg(err, t("Something went wrong"))) })}>
-                      {t("Delete")}
+                  {canManage && e.status === "APPROVED" && (
+                    <Button size="sm" variant="outline" onClick={() => setReversing(e.id)}>
+                      {t("Cancel")}
                     </Button>
                   )}
                 </span>
@@ -317,6 +332,8 @@ function CashMovements({ branchId }: { branchId: string | null }) {
   const { data, isLoading } = useCashMovements(branchId, range.from, range.to);
   const { addCashMovement, deleteCashMovement } = useAccountingActions(branchId);
   const [f, setF] = useState({ businessDate: iso(new Date()), kind: "PAYOUT", amount: "", reason: "", note: "" });
+  // A movement is cancelled by posting its mirror image, so it asks for a reason.
+  const [reversing, setReversing] = useState<string | null>(null);
   const { note: status, show, clear } = useStatusNote();
 
   const submit = (e?: { preventDefault: () => void }) => {
@@ -375,9 +392,13 @@ function CashMovements({ branchId }: { branchId: string | null }) {
                 </span>
                 <span className="flex items-center gap-3">
                   {m.kind === "PAY_IN" ? "+" : "−"} {formatCurrency(m.amount)}
-                  <Button size="sm" variant="outline" onClick={() => deleteCashMovement.mutate(m.id, { onError: (err) => toast.error(errMsg(err, translate("Something went wrong"))) })}>
-                    {translate("Delete")}
-                  </Button>
+                  {/* A counter-row is itself a movement; offering to cancel it would
+                      let one click undo the undo. */}
+                  {!m.reversesId && (
+                    <Button size="sm" variant="outline" onClick={() => setReversing(m.id)}>
+                      {translate("Cancel")}
+                    </Button>
+                  )}
                 </span>
               </div>
             ))}
@@ -386,6 +407,18 @@ function CashMovements({ branchId }: { branchId: string | null }) {
           <p className="p-6 text-center text-sm text-muted-foreground">{translate("No cash movements in this range.")}</p>
         )}
       </Card>
+      <ReasonDialog
+        open={reversing !== null}
+        onOpenChange={(o) => !o && setReversing(null)}
+        title={translate("Cancel this cash movement?")}
+        description={translate("The opposite entry is posted on the same day, so the drawer nets to zero. Both rows stay on record.")}
+        reasons={["Entered twice", "Wrong amount", "Wrong direction", "Wrong day"].map((reason) => translate(reason))}
+        confirmLabel={translate("Cancel movement")}
+        keepLabel={translate("Go back")}
+        onSubmit={(reason) =>
+          deleteCashMovement.mutateAsync({ id: reversing as string, reason }).then(() => setReversing(null))
+        }
+      />
     </div>
   );
 }

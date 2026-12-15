@@ -27,6 +27,16 @@ export const expenseDecisionSchema = z.object({
 });
 export type ExpenseDecisionDto = z.infer<typeof expenseDecisionSchema>;
 
+/**
+ * Cancelling an expense or a cash movement. The reason is mandatory: the
+ * counter-entry that is written instead of a delete is only useful if it says
+ * what it cancels and why.
+ */
+export const reversalSchema = z.object({
+  reason: z.string().trim().min(1, "Say why it is cancelled").max(200),
+});
+export type ReversalDto = z.infer<typeof reversalSchema>;
+
 const twoDecimals = (n: number) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6;
 const rupees = z.coerce.number().positive().max(10_000_000).refine(twoDecimals, "At most 2 decimals");
 

@@ -15,8 +15,6 @@ only claims that survived verification.
 
 | Sev | Where | What | BSI |
 |---|---|---|---|
-| Medium | `invoices/invoices.service.ts:181-227` | Number allocation is `findFirst(orderBy desc)` + taken-scan inside the creating transaction, with no `pg_advisory_xact_lock` and no `FOR UPDATE` (verifactu does take an advisory lock). The unique index `outgoing_invoices_branchId_invoiceNumber_key` is the only guard, and a collision aborts the whole transaction with no retry. Worse than described: the `0001a` branch is self-perpetuating - once that string is the lexically highest number, every later allocation returns it again and every issue fails permanently until someone edits the row by hand. | CON.8, ORP.2 |
-| Medium | `accounting/accounting.service.ts:189-200,574-583` | `prisma.expense.delete()` / `prisma.cashMovement.delete()` are real hard deletes. `assertDayOpen` protects closed days and locked periods, so only an open day can be hit - but there is no reversal/void route at all (the only expense routes are create/approve/reject/delete), so deleting is the only in-app way to correct a voucher. The audit row records *that* a delete happened and the id, never the amount, category or reason, so the Z-Bon stays internally consistent while the evidence of the voucher is gone. | CON.6, ORP.2 |
 | Medium | `public/public-track.service.ts:36` | Unauthenticated track link returns delivery destination coordinates + rider position. | APP.3.1, ORP.2 |
 | Medium | `public/public-menu.service.ts:196` | Duplicate-idempotency branch returns an order scoped only by `branchId+key` to an unauthenticated caller. | APP.3.1 |
 | Medium | `auth/auth.controller.ts:41,69` | `Secure` cookie off by default on LAN HTTP; password login has only 5/min/IP, no per-account limiter. | APP.3.1, ORP.4 |
@@ -130,11 +128,50 @@ without touching ordinary discounts.
    nothing to a bill. Detail and the accepted consequence are in the section
    below.
 
+8. **Invoice numbers are serialised and self-healing**
+   (`invoices.service.ts`). `nextInvoiceNumber` now takes
+   `pg_advisory_xact_lock(hashtext('invoice|<branch>'))` before reading the
+   highest number — the same approach verifactu uses — and `create()` retries
+   once on the unique index if a process ever slips past the lock. The highest
+   number is computed numerically over the numbers that parse, so mixed widths
+   (`9999` vs `10000`) no longer break the lookup. The `0001a` fallback is gone:
+   it was self-perpetuating, because as the lexically highest string it was
+   returned by every later allocation and every issue then failed on the unique
+   index until someone edited the row by hand. Unparseable legacy numbers are
+   now ignored rather than imitated.
+9. **Cancelling a voucher is a counter-entry, never a delete**
+   (`accounting.service.ts`, `accounting.controller.ts`,
+   `20261215140000_accounting_reversals`). `reverseExpense` and
+   `reverseMovement` replace `deleteExpense`/`deleteMovement`;
+   `DELETE /expenses/:id` and `DELETE /movements/:id` are gone, replaced by
+   `POST …/reverse` with a mandatory reason.
+
+   - An expense becomes `REVERSED` and keeps amount, category, payer and the
+     reversal reason. Every existing APPROVED sum (cash close, ledger, budgets,
+     P&L, bank matching) already filters `status = 'APPROVED'`, so the voucher
+     drops out of the figures without touching any of those queries. The journal
+     export lists the original and a storno that nets to zero, so the paper stays
+     visible instead of disappearing.
+   - Only an APPROVED expense can be cancelled. A PENDING one is rejected, a
+     REJECTED one is already undone — letting either reach REVERSED would lose
+     the one thing the journal reads it as: "was booked, then taken back".
+   - A petty-cash voucher gets the same ADJUSTMENT a rejection writes, putting
+     the money back into the box. A bank match on the cancelled voucher is
+     unlinked so reconciliation stops pointing at a document that no longer
+     counts.
+   - A cash movement gets a mirror row with the opposite kind on the same day,
+     so `netCashMovements` nets to zero while both rows stay readable. The
+     unique index on `reversesId` refuses a second counter-row; a double click
+     becomes a 409, not a double posting.
+   - A closed day or locked period still refuses both operations through
+     `assertDayOpen`: a signed close is not rewritten.
+
 ## Verification split
 
 **Proven locally**
 - backend `npx tsc --noEmit` exit 0
-- backend jest: sync + orders suites 178/178 pass, including 7 guard tests
+- backend jest: accounting + invoices + sync + orders 260/260 pass, including
+  7 sync-guard tests, 18 reversal tests and 6 invoice-retry tests
 - web `node --test`: 145/145 pass
 - `docker compose config` valid with dummy env
 - eslint clean on every touched file
@@ -151,6 +188,16 @@ without touching ordinary discounts.
   mapped to `orders.branchId`), and a synthetic `{key: value}` stub passed
   down the recursion (so every two-hop path returned NULL). Both are fixed and
   re-proven. A mock-only test would have passed with either bug in place.
+- Invoice numbering and both reversal operations ran against Postgres 16 with
+  a fully migrated schema. `pg_advisory_xact_lock` serialised two sessions on
+  the same branch (the second waited 1781 ms) and did not block a different
+  branch (129 ms); the numeric maximum returned 10000 with a legacy `0001a` row
+  present and mixed widths in the table. A `REVERSED` expense dropped out of the
+  APPROVED sum (100 instead of 140), a counter-row netted cash movements to
+  0.00, and the unique index on `reversesId` refused a second counter-row.
+- That run also caught a schema-drift mistake in the first draft: the migration
+  created `TIMESTAMPTZ(3)` columns while the existing tables use
+  `TIMESTAMP(3)`. Corrected before it reached the schema.
 
 **Proven in CI** (run 49600497379, commit `63d97d4`)
 - CI gate, typecheck/lint/unit, Backend e2e against real Postgres

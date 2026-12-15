@@ -2407,6 +2407,12 @@ model Expense {
   // Set when the expense was entered on a phone offline: its event id, so a re-send never adds it twice.
   clientRequestId String?  @unique
 
+  // Cancellation is a counter-entry, never a delete: a voucher that moved money must stay readable with its
+  // amount, category and reason, otherwise the Z-Bon chain has a hole where the evidence used to be.
+  reversalReason String?
+  reversedById   String?
+  reversedAt     DateTime?
+
   pettyCashEntry PettyCashEntry?
 
   @@index([branchId, spentOn])
@@ -2418,6 +2424,9 @@ enum ExpenseStatus {
   PENDING
   APPROVED
   REJECTED
+  // The voucher was cancelled by a counter-entry, not deleted: it stays visible
+  // with who reversed it and why, and drops out of every APPROVED sum.
+  REVERSED
 }
 
 enum PettyCashKind {
@@ -2518,6 +2527,14 @@ model CashMovement {
   // Set when entered on a phone offline: its event id, so a re-send never
   // adds it twice.
   clientRequestId String?  @unique
+
+  // Cancelling a movement posts a counter-row with the opposite kind, never a
+  // delete. `reversesId` points back at the row being cancelled and is unique,
+  // so a movement can be cancelled exactly once. Plain columns, no FK: the
+  // ledger outlives whatever it refers to.
+  reversesId   String?   @unique
+  reversedById String?
+  reversedAt   DateTime?
 
   @@index([branchId, businessDate])
   @@map("cash_movements")

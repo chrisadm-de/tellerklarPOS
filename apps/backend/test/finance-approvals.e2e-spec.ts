@@ -117,7 +117,7 @@ run('Expense approvals and petty cash (e2e)', () => {
       expect(await approvedTotal()).toBe(40); // the pending 25 counts nowhere yet
     });
 
-    it('a cashier cannot approve, reject, list pending or delete', async () => {
+    it('a cashier cannot approve, reject, list pending or cancel', async () => {
       await cashier
         .post(`/api/v1/accounting/expenses/${pendingId}/approve${q}`)
         .expect(403);
@@ -127,7 +127,8 @@ run('Expense approvals and petty cash (e2e)', () => {
         .expect(403);
       await cashier.get(`/api/v1/accounting/expenses/pending${q}`).expect(403);
       await cashier
-        .delete(`/api/v1/accounting/expenses/${pendingId}${q}`)
+        .post(`/api/v1/accounting/expenses/${pendingId}/reverse${q}`)
+        .send({ reason: 'no' })
         .expect(403);
     });
 

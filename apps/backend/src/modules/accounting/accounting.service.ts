@@ -186,19 +186,149 @@ export class AccountingService {
     });
   }
 
-  async deleteExpense(branchId: string, id: string) {
+  /**
+   * Cancels an APPROVED expense with a counter-entry instead of deleting it.
+   *
+   * Only an approved voucher has moved money, so only it can be cancelled. An
+   * undecided one is rejected (decideExpense), a rejected one is already undone -
+   * letting either reach REVERSED would lose the one fact the journal needs to
+   * know: whether this voucher ever counted. That is also why REVERSED is safe to
+   * read as "was APPROVED": every other status is refused here.
+   *
+   * A deleted voucher still balanced the Z-Bon, because the audit row recorded
+   * only that something was deleted and its id - the amount, category and reason
+   * were gone. REVERSED keeps them, records who cancelled it and why, and drops
+   * out of every APPROVED sum (cash closing, ledger, budgets, P&L, bank match).
+   */
+  async reverseExpense(
+    branchId: string,
+    id: string,
+    userId: string,
+    reason: string,
+  ) {
+    const why = reason?.trim();
+    if (!why) throw new BadRequestException('Say why the voucher is cancelled');
     const expense = await this.prisma.expense.findFirst({
       where: { id, branchId },
     });
     if (!expense) throw new NotFoundException('Expense not found');
+    if (expense.status === 'REVERSED')
+      throw new ConflictException('That voucher is already cancelled');
+    if (expense.status === 'REJECTED')
+      throw new ConflictException('That voucher was already rejected');
+    if (expense.status === 'PENDING')
+      throw new BadRequestException(
+        'An undecided voucher is rejected, not cancelled',
+      );
+    // Only cash that actually left the till is date-bound. A petty-cash voucher
+    // never touched the drawer.
     if (expense.paidFromCash) {
       await this.assertDayOpen(
         branchId,
         expense.spentOn.toISOString().slice(0, 10),
       );
     }
-    await this.prisma.expense.delete({ where: { id } });
-    return { ok: true };
+    return this.prisma.$transaction(async (tx) => {
+      // Conditional update: two managers cancelling at once cannot both succeed.
+      const done = await tx.expense.updateMany({
+        where: { id, branchId, status: 'APPROVED' },
+        data: {
+          status: 'REVERSED',
+          reversalReason: why,
+          reversedById: userId,
+          reversedAt: new Date(),
+        },
+      });
+      if (done.count === 0)
+        throw new ConflictException('That voucher is already cancelled');
+      // An approved petty-cash voucher took money out of the box, and the box
+      // balance is the sum of its ledger rows - so cancelling it puts the money
+      // back with the same ADJUSTMENT a rejection writes.
+      const voucher = await tx.pettyCashEntry.findUnique({
+        where: { expenseId: id },
+      });
+      if (voucher) {
+        await tx.pettyCashEntry.create({
+          data: {
+            branchId,
+            kind: 'ADJUSTMENT',
+            delta: voucher.delta.negated(),
+            note: `Voucher cancelled: ${why}`.slice(0, 300),
+            createdById: userId,
+          },
+        });
+      }
+      // A bank match on a cancelled voucher would leave the reconciliation
+      // pointing at a document that no longer counts. Unlink it; the operator
+      // re-matches the real payment.
+      await tx.bankTransaction.updateMany({
+        where: { branchId, expenseId: id },
+        data: { expenseId: null, status: 'UNMATCHED' },
+      });
+      return tx.expense.findUniqueOrThrow({ where: { id } });
+    });
+  }
+
+  /**
+   * Cancels a cash movement by posting its mirror image, never by deleting it.
+   *
+   * netCashMovements() sums signed kinds, so original plus counter-row is
+   * exactly zero in expected cash while both rows stay readable. The counter-row
+   * carries the same business date, so the day it affected is the day it is
+   * cancelled on - a closed or locked day refuses both rows through
+   * assertDayOpen, which is the point: a signed close is not rewritten.
+   *
+   * `reversesId` is unique, so a double click loses on the index instead of
+   * posting a second counter-row.
+   */
+  async reverseMovement(
+    branchId: string,
+    id: string,
+    userId: string,
+    reason: string,
+  ) {
+    const why = reason?.trim();
+    if (!why)
+      throw new BadRequestException('Say why the movement is cancelled');
+    const movement = await this.prisma.cashMovement.findFirst({
+      where: { id, branchId },
+    });
+    if (!movement) throw new NotFoundException('Cash movement not found');
+    const businessDate = movement.businessDate.toISOString().slice(0, 10);
+    await this.assertDayOpen(branchId, businessDate);
+    const already = await this.prisma.cashMovement.findUnique({
+      where: { reversesId: id },
+      select: { id: true },
+    });
+    if (already)
+      throw new ConflictException('That movement is already cancelled');
+    try {
+      return await this.prisma.cashMovement.create({
+        data: {
+          branchId,
+          businessDate: movement.businessDate,
+          kind: movement.kind === 'PAY_IN' ? 'PAYOUT' : 'PAY_IN',
+          amount: movement.amount,
+          reason: movement.reason,
+          note: `Cancels ${movement.kind} of ${movement.amount.toFixed(2)}: ${why}`.slice(
+            0,
+            300,
+          ),
+          recordedById: userId,
+          reversesId: id,
+          reversedById: userId,
+          reversedAt: new Date(),
+        },
+      });
+    } catch (e) {
+      // Two simultaneous cancels: the loser hits the unique index.
+      if (
+        e instanceof Prisma.PrismaClientKnownRequestError &&
+        e.code === 'P2002'
+      )
+        throw new ConflictException('That movement is already cancelled');
+      throw e;
+    }
   }
 
   // --- Accounting export ---------------------------------------------------
@@ -241,8 +371,13 @@ export class AccountingService {
             //  - PENDING without one (a till expense awaiting approval): no —
             //    the cash has not left yet, so counting it would understate
             //    the till and break the journal against the cash close.
+            //  - REVERSED: yes, so the export keeps the paper. It is rendered
+            //    as the original voucher plus a storno that nets to zero, which
+            //    is exactly what a cancel means: the expense happened and was
+            //    taken back, not that it never existed.
             OR: [
               { status: 'APPROVED' },
+              { status: 'REVERSED' },
               { status: 'PENDING', pettyCashEntry: { isNot: null } },
             ],
             spentOn: { gte: dayStart(from), lte: dayStart(to) },
@@ -312,22 +447,41 @@ export class AccountingService {
           'Refund to guest',
         ),
       );
-    for (const e of expenses)
+    for (const e of expenses) {
+      const date = e.spentOn.toISOString().slice(0, 10);
+      const from = e.paidFromCash
+        ? 'Cash in hand'
+        : e.pettyCashEntry
+          ? 'Petty cash'
+          : 'Paid from bank or other';
       lines.push(
         ...twoLine(
-          e.spentOn.toISOString().slice(0, 10),
+          date,
           'Expense',
           `EXP-${e.id.slice(-8)}`,
           `Expense: ${e.category}`,
-          e.paidFromCash
-            ? 'Cash in hand'
-            : e.pettyCashEntry
-              ? 'Petty cash'
-              : 'Paid from bank or other',
+          from,
           e.amount,
           e.note ?? '',
         ),
       );
+      // A cancelled voucher is shown and taken back, never silently dropped:
+      // the storno carries its own reference so both vouchers balance on their
+      // own and an accountant can see the pair.
+      if (e.status === 'REVERSED') {
+        lines.push(
+          ...twoLine(
+            date,
+            'Expense reversal',
+            `STO-${e.id.slice(-8)}`,
+            from,
+            `Expense: ${e.category}`,
+            e.amount,
+            e.reversalReason ?? 'Cancelled',
+          ),
+        );
+      }
+    }
     for (const i of invoices)
       lines.push(
         ...twoLine(
@@ -569,19 +723,6 @@ export class AccountingService {
         clientRequestId: dto.clientRequestId,
       },
     });
-  }
-
-  async deleteMovement(branchId: string, id: string) {
-    const movement = await this.prisma.cashMovement.findFirst({
-      where: { id, branchId },
-    });
-    if (!movement) throw new NotFoundException('Cash movement not found');
-    await this.assertDayOpen(
-      branchId,
-      movement.businessDate.toISOString().slice(0, 10),
-    );
-    await this.prisma.cashMovement.delete({ where: { id } });
-    return { ok: true };
   }
 
   // --- Monthly / yearly period closings -------------------------------------
