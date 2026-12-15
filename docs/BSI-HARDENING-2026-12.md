@@ -15,7 +15,6 @@ only claims that survived verification.
 
 | Sev | Where | What | BSI |
 |---|---|---|---|
-| High | `sync/sync.service.ts:376` | Push applies rows by table+PK with no restaurant binding; any peer with the instance-wide `SYNC_API_KEY` can write/delete any tenant's rows. | CON.9 |
 | Medium | `invoices/invoices.service.ts:204` | Invoice numbers allocated by `findFirst(orderBy desc)` + taken-scan, no lock/sequence; `0001a` non-numeric fallback. §14 UStG/GoBD need gap-free numbering. | CON.8, ORP.2 |
 | Medium | `accounting/accounting.service.ts:200,583` | `DELETE` hard-deletes `Expense`/`CashMovement` on an open day — breaks Z-Bon reconciliation. Needs a reversal row. | CON.6, ORP.2 |
 | Medium | `public/public-track.service.ts:36` | Unauthenticated track link returns delivery destination coordinates + rider position. | APP.3.1, ORP.2 |
@@ -27,6 +26,14 @@ only claims that survived verification.
 | Low | inventory purchase/invoice flows | No audit row on `createInvoice`/`recordPayment`/`cancelInvoice`/PO status; unvalidated `body.status` on three routes. | CON.8, DER.1 |
 | Low | `verifactu.service.ts:636` | `verifyChain` filters by NIF not branch; `rehash` blanks unstored fields so field tampering is undetectable. | CON.8 |
 | Low | payment/aggregator webhooks | Decrypt failures swallowed as generic 401; no signature-failure or key-rotation event anywhere. | DER.1 |
+
+### Open by product decision
+
+A typed line price (`customPrice`) is still not capped and does not require a
+reason. It now needs `discounts.apply` and every deviation is audited, but
+`maxManualDiscountPercent` and `requireDiscountReason` apply only to the bill
+-level discount fields, never to a line price. Two variants are on the table
+for the owner to choose; neither is implemented.
 
 ## Findings discarded after reading the code
 
@@ -65,16 +72,40 @@ only claims that survived verification.
    images run as `node`; the updater's Docker socket is `:ro`; CSP gains
    `CSP_ENFORCE=1` (Report-Only stays the default — the rollout doc forbids
    flipping it blindly).
+5. **Typed prices are audited** (`orders.service.ts`). `buildLine` returns
+   `listUnitPrice`; `createOrder`/`addItems` write one audit row per deviating
+   line with the charged figure, the menu figure and the difference. Without
+   it the bill balances and nothing records who chose the number. Best-effort,
+   so a failed audit write never fails a booked sale.
+6. **Sync push is tenant-bound** (`sync.service.ts` +
+   `20261215120000_sync_tenant_binding`). `sync_tenant_of()` resolves a row's
+   restaurant from the row itself along the real foreign keys, and
+   `assertTenant()` runs before the version comparison inside each change's
+   SAVEPOINT. The anchor is the restaurant that set the server up, resolved per
+   push; a single-restaurant install resolves no anchor and behaves exactly as
+   before. `permissions` and `gateway_webhook_events` are global by design.
 
 ## Verification split
 
 **Proven locally**
 - backend `npx tsc --noEmit` exit 0
-- backend jest: 32 suites / 229 tests pass (orders, roles, inventory)
+- backend jest: sync + orders suites 178/178 pass, including 7 guard tests
 - web `node --test`: 145/145 pass
 - `docker compose config` valid with dummy env
 - eslint clean on every touched file
 - one red proof per behavioural fix (customPrice)
+
+**Proven against a real database**
+- The tenant resolver and its guard ran against Postgres 16 with two seeded
+  tenants: `menu_items`, `orders`, `branches` and `restaurants` resolve to
+  their owner, the two-hop `order_items → orders → branches` path resolves
+  correctly, `permissions` returns NULL as intended, and foreign rows are
+  rejected on push and on delete while own rows are accepted.
+- That run found two real bugs in the first draft of the function —
+  `conkey`/`confkey` matched against the same array (so `order_items.orderId`
+  mapped to `orders.branchId`), and a synthetic `{key: value}` stub passed
+  down the recursion (so every two-hop path returned NULL). Both are fixed and
+  re-proven. A mock-only test would have passed with either bug in place.
 
 **Proven in CI** (run 49600497379, commit `63d97d4`)
 - CI gate, typecheck/lint/unit, Backend e2e against real Postgres
@@ -87,6 +118,8 @@ only claims that survived verification.
   as uid 1000, `/data` volume ownership on a pre-existing root-owned named
   volume, and USB printing under `device_cgroup_rules`. First `compose up` on a
   target machine is the check; a failure surfaces at container start.
+- Multi-tenant sync only *rejects*; it has not been exercised through the real
+  HTTP push path with two live installs, only through the SQL the service runs.
 - CSP enforcement against the real UI — only header logic and the 145 web tests
   are covered. The doc's observation step comes first.
 - Fiscal correctness of any figure. No sandbox, no DAST, no live instance.
