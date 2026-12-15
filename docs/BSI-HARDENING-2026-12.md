@@ -16,9 +16,8 @@ only claims that survived verification.
 | Sev | Where | What | BSI |
 |---|---|---|---|
 | Medium | `public/public-track.service.ts:36` | Unauthenticated track link returns delivery destination coordinates + rider position. | APP.3.1, CON.2 |
-| Medium | `public/public-menu.service.ts:196` | Duplicate-idempotency branch returns an order scoped only by `branchId+key` to an unauthenticated caller. | APP.3.1 |
 | Medium | `auth/auth.controller.ts:41,69` | `Secure` cookie off by default on LAN HTTP; password login has only 5/min/IP, no per-account limiter. | APP.3.1, ORP.4 |
-| Medium | `integration-hub/secret-box.ts:35` | Silent fallback to `JWT_SECRET`, 16-char minimum; rotation destroys stored payment credentials. | CON.1 |
+| Medium | `integration-hub/secret-box.ts:35` | **Partly fixed.** The fallback is no longer silent (boot warning in `main.ts`), but it still exists: without `INTEGRATION_SECRET_KEY` one JWT-derived key protects both sessions and stored payment credentials, and rotating `JWT_SECRET` still destroys them. Deliberately not made a hard refusal — that would stop existing installs from booting. | CON.1 |
 | Medium | `mcp/mcp-tools.builder.ts:1710` | `create_staff_member` returns plaintext password + PIN in the tool result. | APP.3.1 |
 | Medium | `system/update.service.ts:87` | Self-update trusts a mutable GitHub tag; no digest/signature check. | CON.8 |
 | Low | inventory purchase/invoice flows | No audit row on `createInvoice`/`recordPayment`/`cancelInvoice`/PO status; unvalidated `body.status` on three routes. | CON.8, DER.1 |
@@ -166,12 +165,29 @@ without touching ordinary discounts.
    - A closed day or locked period still refuses both operations through
      `assertDayOpen`: a signed close is not rewritten.
 
+10. **A guest retry can only return the guest's own order**
+    (`public/public-menu.service.ts`). The idempotency row is scoped
+    `@@unique([branchId, key])`, and the key is client-supplied, so the duplicate
+    branch answered with whatever order that key pointed at — in a public,
+    unauthenticated response carrying items, totals, the customer row and its
+    payments. It now loads the order and refuses with 409 unless
+    `order.tableId` is the caller's own table. A vanished row or a `pending:`
+    placeholder (winner still creating) is a 409, not a `seen!` crash and not a
+    lookup of a non-order id. The kiosk path already had the same idea via its
+    `type: 'KIOSK'` filter; this brings the QR path in line. Five tests, which
+    the branch did not have before.
+
 ## Verification split
 
 **Proven locally**
 - backend `npx tsc --noEmit` exit 0
+- backend jest: public + integration-hub + auth + roles + accounting + invoices
+  167/167 pass across 24 suites, including 18 reversal, 6 invoice-retry,
+  18 auth (password brake, cookie `Secure`, reserved role names) and 5
+  public-order-idempotency tests
 - backend jest: accounting + invoices + sync + orders 260/260 pass, including
-  7 sync-guard tests, 18 reversal tests and 6 invoice-retry tests
+  7 sync-guard tests (a different selection; the two counts do not sum, they
+  overlap on accounting and invoices)
 - web `node --test`: 145/145 pass
 - `docker compose config` valid with dummy env
 - eslint clean on every touched file

@@ -205,11 +205,34 @@ export class PublicMenuService {
         where: {
           branchId_key: { branchId, key: opts.idempotencyKey },
         },
+        select: { orderId: true },
       });
+      // The row can be gone (a concurrent request released the key) or still a
+      // placeholder (the winner has not filled the order id yet).
+      if (!seen || seen.orderId.startsWith('pending:')) {
+        throw new ConflictException(
+          'That order request is still being processed. Try again shortly.',
+        );
+      }
+      const existing = await this.ordersService.getOrder(
+        branchId,
+        seen.orderId,
+      );
+      // The key is client-supplied and the row is scoped to the BRANCH, not the
+      // table. Answering with whatever order the key points at would hand a
+      // guest another table's items, totals, customer and payment rows in a
+      // public, unauthenticated response. A retry can only ever mean "this
+      // table's own last submission", so anything else is refused — the same
+      // reasoning the kiosk path applies with its `type: 'KIOSK'` filter.
+      if (existing.tableId !== table.id) {
+        throw new ConflictException(
+          'That order request belongs to another table. Please start a new order.',
+        );
+      }
       return {
-        ...(await this.ordersService.getOrder(branchId, seen!.orderId)),
+        ...existing,
         duplicate: true,
-        ratingToken: this.ratings.issue(seen!.orderId),
+        ratingToken: this.ratings.issue(seen.orderId),
       };
     }
     if (

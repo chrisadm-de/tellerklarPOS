@@ -97,6 +97,23 @@ function resolveJwtSecret(): string {
 
 async function bootstrap() {
   process.env.JWT_SECRET = resolveJwtSecret();
+  // Stored integration credentials (payment gateway and card-terminal API keys,
+  // webhook secrets) are sealed with INTEGRATION_SECRET_KEY when it is set, and
+  // otherwise with a key DERIVED from JWT_SECRET. The derived case is fine until
+  // JWT_SECRET is rotated: every sealed credential then becomes undecryptable and
+  // has to be re-entered, which is a surprise nobody wants to discover during an
+  // incident. Say so once at boot instead — a warning, not a refusal, because
+  // failing to start would break existing installs that already rely on it.
+  if (
+    !process.env.INTEGRATION_SECRET_KEY &&
+    !process.env.INTEGRATION_SECRET_KEY_FILE
+  ) {
+    console.warn(
+      'INTEGRATION_SECRET_KEY is not set: stored integration credentials (payment gateway / card-terminal keys, webhook secrets) ' +
+        'are encrypted with a key derived from JWT_SECRET, so rotating JWT_SECRET makes them undecryptable and they must be re-entered. ' +
+        'Set INTEGRATION_SECRET_KEY (or INTEGRATION_SECRET_KEY_FILE) to keep them independent of session signing — do it before the first credential is stored.',
+    );
+  }
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     rawBody: true, // signed aggregator webhooks are verified against the exact bytes received
   });
