@@ -175,8 +175,15 @@ export class InvoicesService {
   }
 
   /**
-   * Per-branch sequential number BRANCH-YYYY-####. The unique index is the
-   * hard guard; the retry loop covers the rare concurrent-issue collision.
+   * Per-branch sequential number BRANCH-YYYY-####. The unique index
+   * (outgoing_invoices_branchId_invoiceNumber_key) is the only hard guard.
+   *
+   * The candidate loop below is NOT a collision retry: it probes for an already
+   * taken number before inserting. Two issues that read the same highest number
+   * at the same time both pick the same candidate, and the loser's INSERT then
+   * aborts the whole transaction with P2002 — the caller gets an error and no
+   * invoice. verifactu avoids exactly this with pg_advisory_xact_lock. Known gap,
+   * see docs/BSI-HARDENING-2026-12.md.
    */
   private async nextInvoiceNumber(
     tx: Prisma.TransactionClient,

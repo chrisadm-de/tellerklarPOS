@@ -15,8 +15,8 @@ only claims that survived verification.
 
 | Sev | Where | What | BSI |
 |---|---|---|---|
-| Medium | `invoices/invoices.service.ts:204` | Invoice numbers allocated by `findFirst(orderBy desc)` + taken-scan, no lock/sequence; `0001a` non-numeric fallback. §14 UStG/GoBD need gap-free numbering. | CON.8, ORP.2 |
-| Medium | `accounting/accounting.service.ts:200,583` | `DELETE` hard-deletes `Expense`/`CashMovement` on an open day — breaks Z-Bon reconciliation. Needs a reversal row. | CON.6, ORP.2 |
+| Medium | `invoices/invoices.service.ts:181-227` | Number allocation is `findFirst(orderBy desc)` + taken-scan inside the creating transaction, with no `pg_advisory_xact_lock` and no `FOR UPDATE` (verifactu does take an advisory lock). The unique index `outgoing_invoices_branchId_invoiceNumber_key` is the only guard, and a collision aborts the whole transaction with no retry. Worse than described: the `0001a` branch is self-perpetuating - once that string is the lexically highest number, every later allocation returns it again and every issue fails permanently until someone edits the row by hand. | CON.8, ORP.2 |
+| Medium | `accounting/accounting.service.ts:189-200,574-583` | `prisma.expense.delete()` / `prisma.cashMovement.delete()` are real hard deletes. `assertDayOpen` protects closed days and locked periods, so only an open day can be hit - but there is no reversal/void route at all (the only expense routes are create/approve/reject/delete), so deleting is the only in-app way to correct a voucher. The audit row records *that* a delete happened and the id, never the amount, category or reason, so the Z-Bon stays internally consistent while the evidence of the voucher is gone. | CON.6, ORP.2 |
 | Medium | `public/public-track.service.ts:36` | Unauthenticated track link returns delivery destination coordinates + rider position. | APP.3.1, ORP.2 |
 | Medium | `public/public-menu.service.ts:196` | Duplicate-idempotency branch returns an order scoped only by `branchId+key` to an unauthenticated caller. | APP.3.1 |
 | Medium | `auth/auth.controller.ts:41,69` | `Secure` cookie off by default on LAN HTTP; password login has only 5/min/IP, no per-account limiter. | APP.3.1, ORP.4 |
@@ -68,9 +68,23 @@ without touching ordinary discounts.
 - **"Aggregator webhook accepts NaN timestamp"** — the cited lines belong to
   `createLink`, not `verifyWebhook`. Every real adapter rejects a missing
   timestamp (`if (!ts || …)`).
-- **"journal/export.csv leaks cost data"** — narrowed. The CSV has no
-  cost/value columns at all; `value` exists only in `entries.csv`, which is
-  correctly gated. The real defect was silent truncation at 500 rows (fixed).
+- **"journal/export.csv leaks cost data and skips the production.report gate"**
+  (`stock-journal.controller.ts:459`). False as stated, re-checked twice because
+  I had discarded it once before. Two independent reasons:
+  1. The gate is not weaker. `PermissionsGuard` resolves permissions through
+     `permissionSatisfied`, and `PERMISSION_IMPLIES["inventory.manage"]` already
+     contains `production.report`, so every caller that passes
+     `@Auth('inventory.manage')` holds it too. The only holder of
+     `inventory.manage` *without* `production.report` is an explicit DENY
+     override (`!production.report`), which is a deliberate act.
+  2. There is no cost in the output to leak. `StockMovement` has no
+     value/cost/unitCost column at all, and `exportCsv` reads through `list()`,
+     which selects only the ingredient name/unit and the creator's name. Notes
+     are quantities and free text ("Stock take: counted 12, system had 10");
+     `Place` is a storage-location name. `entries.csv` is the endpoint that
+     carries `value`/`unitCost`, and it does gate them behind
+     `production.report`. The real defect in `export.csv` was silent truncation
+     at 500 rows, which is fixed.
 
 ## What was fixed here
 
