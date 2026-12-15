@@ -35,6 +35,45 @@ reason. It now needs `discounts.apply` and every deviation is audited, but
 -level discount fields, never to a line price. Two variants are on the table
 for the owner to choose; neither is implemented.
 
+#### Variant A — a line price is a discount
+
+Measure the deviation as a percentage against the menu price of the same
+portion and run it through the existing `assertManualDiscountAllowed`: same
+cap, same reason requirement, same `discounts.unlimited` escape.
+
+- Pros: one rule for every manual price reduction, which owners already know;
+  no new setting, no migration, no new permission key.
+- Cons: the cap applies per line, not per bill — ten lines at 4 % slip under a
+  5 % cap.
+- Cost: a `reason` field on the add-items DTO, enforced server-side once the
+  deviation crosses the cap.
+
+#### Variant B — its own, stricter right
+
+A new permission key (`prices.override`) plus a separate setting
+`maxLinePriceDeviationPercent`, with the reason always required.
+
+- Pros: `maxLinePriceDeviationPercent = 0` forbids typed prices outright
+  without touching discounts at all.
+- Cons: more surface — new setting, new key, role defaults to migrate; two
+  neighbouring concepts for "charging less than the menu".
+
+#### Both variants must answer the same two questions
+
+1. **A price above the menu price.** Treat a surcharge as a deviation (same
+   limit, same reason) — recommended, because a typed price is a manual pricing
+   decision in either direction — or allow it freely, or forbid it outright so
+   surcharges have to live in their own menu item.
+2. **CUSTOM portions have no menu price** to measure against, so neither
+   variant can cap them by percentage. Recommended: CUSTOM requires the
+   stronger right (Variant B) while typed HALF/FULL prices run as a discount
+   (Variant A); the alternative is to retire the CUSTOM portion entirely.
+
+**Recommendation:** Variant A, with surcharges treated as deviations. It closes
+the gap with the rule the codebase already enforces everywhere else and adds no
+new concept to learn. Take Variant B only if owners need to switch typed prices
+off while keeping ordinary discounts.
+
 ## Findings discarded after reading the code
 
 - **"Refund pays out twice on point-settled bills"** (`orders.service.ts:2607`).
