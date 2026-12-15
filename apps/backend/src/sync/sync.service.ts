@@ -36,7 +36,17 @@ interface TableMeta {
 }
 
 type Tx = Prisma.TransactionClient;
-type ApplyOpts = { origin: string; tieWins: boolean };
+type ApplyOpts = {
+  origin: string;
+  tieWins: boolean;
+  /**
+   * Set only on the SERVER side of a push: the restaurant every pushed row must
+   * belong to. Sync is a server-wide operation and, per docs/FIRST-RUN-SETUP.md,
+   * only the restaurant that set the server up may run it. Null/absent (a client
+   * applying its own pull, or a single-restaurant install) means no restriction.
+   */
+  tenantAnchor?: string | null;
+};
 
 const PULL_PAGE = 500;
 const PUSH_PAGE = 200;
@@ -48,6 +58,13 @@ const MAX_PUSH_CHANGES = 2000;
 /** A change stamped further ahead than this is from a device whose clock ran ahead; it is clamped to server time. */
 const MAX_SKEW_MS = 5 * 60_000;
 const DEVICE_ID = /^[A-Za-z0-9_-]{8,100}$/;
+/**
+ * Synced tables with no tenant path by design: the permission dictionary is one
+ * shared list for every restaurant, and gateway_webhook_events is a global
+ * de-duplication ledger keyed by (provider, mode, eventId). Rows here are not
+ * one restaurant's data, so the tenant guard does not apply.
+ */
+const GLOBAL_SYNCED_TABLES = new Set(['permissions', 'gateway_webhook_events']);
 
 /**
  * Rows where losing one side of a concurrent edit costs money, stock or a customer's order. When last-writer-wins
@@ -369,6 +386,10 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
   ): Promise<boolean> {
     const t = meta.get(c.tbl);
     if (!t || !t.pk.length) throw new Error(`unknown table ${c.tbl}`);
+    // Tenancy first: never even look at which version is newer for a row that
+    // belongs to another restaurant. Thrown inside the change's SAVEPOINT, so
+    // it lands in result.conflicts and the rest of the batch still applies.
+    if (opts.tenantAnchor) await this.assertTenant(tx, c, t, opts.tenantAnchor);
     const newer = await tx.$queryRawUnsafe<{ ok: boolean }[]>(
       `SELECT NOT EXISTS (
          SELECT 1 FROM sync_changes WHERE tbl = $1 AND "pkKey" = $2
@@ -774,10 +795,78 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
+  /**
+   * Rejects a change whose row is not provably the anchor restaurant's.
+   *
+   * `sync_tenant_of` (SQL, see the tenant-binding migration) resolves the owner
+   * from the row itself along the real foreign keys. NULL means "no tenant path"
+   * and is treated as foreign — fail closed — except for the handful of tables
+   * that are global by design. A delete for a row this install does not hold is
+   * a no-op, not a violation.
+   */
+  private async assertTenant(
+    tx: Tx,
+    c: SyncChange,
+    t: TableMeta,
+    anchor: string,
+  ): Promise<void> {
+    if (GLOBAL_SYNCED_TABLES.has(c.tbl)) return;
+    const tbl = this.q(c.tbl);
+    const pkCols = t.pk.map((p) => this.q(p)).join(', ');
+    let tenant: string | null;
+    if (c.op === 'D') {
+      const rows = await tx.$queryRawUnsafe<{ tenant: string | null }[]>(
+        `SELECT sync_tenant_of($1, to_jsonb(x)) AS tenant FROM ${tbl} x
+          WHERE (${pkCols}) = (SELECT ${pkCols} FROM jsonb_populate_record(NULL::${tbl}, $2::jsonb))`,
+        c.tbl,
+        JSON.stringify(c.pk),
+      );
+      if (!rows.length) return;
+      tenant = rows[0].tenant;
+    } else {
+      const rows = await tx.$queryRawUnsafe<{ tenant: string | null }[]>(
+        `SELECT sync_tenant_of($1, $2::jsonb) AS tenant`,
+        c.tbl,
+        JSON.stringify(c.row),
+      );
+      tenant = rows[0]?.tenant ?? null;
+    }
+    if (tenant !== anchor) {
+      throw new Error(
+        `row belongs to another restaurant, not ${anchor} (sync tenant guard)`,
+      );
+    }
+  }
+
+  /**
+   * The restaurant every pushed row must belong to. Only meaningful when the
+   * server hosts more than one restaurant: sync is a server-wide operation and
+   * docs/FIRST-RUN-SETUP.md limits it to the restaurant that set the server up.
+   * A single-restaurant install (the default) returns null and keeps the old
+   * behaviour exactly.
+   */
+  private async tenantAnchor(): Promise<string | null> {
+    const n = await this.prisma.$queryRawUnsafe<{ n: bigint }[]>(
+      `SELECT count(*) AS n FROM restaurants`,
+    );
+    if (Number(n[0]?.n ?? 0) <= 1) return null;
+    const first = await this.prisma.$queryRawUnsafe<{ id: string }[]>(
+      `SELECT id FROM restaurants ORDER BY "createdAt" ASC, id ASC LIMIT 1`,
+    );
+    return first[0]?.id ?? null;
+  }
+
   async push(device: string, changes: unknown) {
     const valid = SyncService.validate(changes);
     await this.touchPeer(device, 'push', valid.length);
-    return this.applyChanges(valid, { origin: device, tieWins: false });
+    // Resolved per push: a server can go from one restaurant to several, and the
+    // guard must start applying then without a restart.
+    const tenantAnchor = await this.tenantAnchor();
+    return this.applyChanges(valid, {
+      origin: device,
+      tieWins: false,
+      tenantAnchor,
+    });
   }
 
   // ---- client side -------------------------------------------------------

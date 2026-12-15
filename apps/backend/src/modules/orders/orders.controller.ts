@@ -342,6 +342,7 @@ export class OrdersController {
     const { items } = body as { items: never };
     return this.ordersService.addItems(branchId, id, items, {
       allowCustomLinePrices: user.permissions.includes('discounts.apply'),
+      actorId: user.id,
     });
   }
 

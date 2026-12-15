@@ -510,7 +510,24 @@ export class OrdersService {
       return created;
     });
 
-    if (options.historical) return this.getOrder(branchId, order.id);
+    if (options.historical) {
+      await this.auditTypedPrices(
+        branchId,
+        order.id,
+        userId,
+        lineInputs,
+        'order.price_typed_historical',
+      );
+      return this.getOrder(branchId, order.id);
+    }
+
+    await this.auditTypedPrices(
+      branchId,
+      order.id,
+      userId,
+      lineInputs,
+      'order.price_typed',
+    );
 
     // `acceptance` rides along so a kitchen screen can sound the alert for an
     // order that is waiting on a yes/no (it has no ticket to announce yet).
@@ -578,6 +595,8 @@ export class OrdersService {
       websiteOnly?: boolean;
       /** See createOrder: staff-typed line prices need the explicit flag. */
       allowCustomLinePrices?: boolean;
+      /** Who is adding the lines, for the audit trail. Null for guest channels. */
+      actorId?: string | null;
     } = {},
   ) {
     const order = await this.prisma.order.findFirst({
@@ -691,7 +710,75 @@ export class OrdersService {
     });
 
     this.realtime.emitToBranch(branchId, 'order.updated', { id: orderId });
+    await this.auditTypedPrices(
+      branchId,
+      orderId,
+      options.actorId ?? null,
+      lineInputs,
+      'order.price_typed',
+    );
     return this.getOrder(branchId, updated.id);
+  }
+
+  /**
+   * Records every line whose price differs from what the menu would charge for
+   * that portion. A typed price is a manual discount in substance; without this
+   * the bill, the ledger and the receipt all balance, but nothing says who
+   * chose the figure (BSI APP.3.1.A14 / APP.3.3, CON.8).
+   *
+   * One row per deviating line rather than per order: a manager reviewing a
+   * week of sales wants the deviation with its menu baseline, not a pointer to
+   * an order they then have to open. Best-effort — the sale has already
+   * committed, and a failed audit write must not turn a booked sale into a 500.
+   */
+  private async auditTypedPrices(
+    branchId: string,
+    orderId: string,
+    userId: string | null,
+    lineInputs: {
+      cartItem: CartItemDto;
+      menuItem: { id: string; name: string };
+      priced: { lineTotal: number };
+      listUnitPrice: number;
+    }[],
+    action: string,
+  ): Promise<void> {
+    const deviations = lineInputs.filter((line) => {
+      const unitPaid = Number(line.priced.lineTotal) / line.cartItem.quantity;
+      return round2(unitPaid) !== round2(line.listUnitPrice);
+    });
+    if (deviations.length === 0) return;
+    try {
+      for (const line of deviations) {
+        const unitPaid = round2(
+          Number(line.priced.lineTotal) / line.cartItem.quantity,
+        );
+        const unitList = round2(line.listUnitPrice);
+        await this.audit.record({
+          userId,
+          action,
+          entity: 'Order',
+          entityId: orderId,
+          metadata: {
+            branchId,
+            menuItemId: line.menuItem.id,
+            item: line.menuItem.name,
+            portion: line.cartItem.portion ?? 'BASE',
+            quantity: line.cartItem.quantity,
+            unitPriceCharged: unitPaid,
+            unitPriceList: unitList,
+            unitDifference: round2(unitPaid - unitList),
+            lineDifference: round2(
+              (unitPaid - unitList) * line.cartItem.quantity,
+            ),
+          },
+        });
+      }
+    } catch (err) {
+      this.logger.warn(
+        `Failed to audit typed prices on order ${orderId}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   }
 
   // Realistic floor rule: once the kitchen has actually started cooking (or
@@ -3084,6 +3171,10 @@ export class OrdersService {
     // the controller): when the gate is closed any customPrice is rejected
     // loudly, never silently ignored or applied (BSI APP.3.1/CON.8).
     let portionBase = Number(menuItem.price);
+    // What the menu itself would have charged for this portion — kept so a
+    // staff-typed price can be recorded as a measured deviation, not just as
+    // "a price was typed".
+    let listBase = portionBase;
     let portionSuffix = '';
     if (!allowCustomPortion && cartItem.customPrice != null) {
       throw new BadRequestException(
@@ -3096,7 +3187,10 @@ export class OrdersService {
           `${menuItem.name} has no half/full portions`,
         );
       }
-      if (cartItem.portion === 'HALF') portionBase = Number(menuItem.halfPrice);
+      if (cartItem.portion === 'HALF') {
+        portionBase = Number(menuItem.halfPrice);
+        listBase = portionBase;
+      }
       // Staff may type their own price for Half/Full too.
       if (allowCustomPortion && cartItem.customPrice != null) {
         portionBase = cartItem.customPrice;
@@ -3143,6 +3237,15 @@ export class OrdersService {
       taxRatePercent,
     });
 
+    // What the same line would cost at the menu's own price for this portion,
+    // converted the same way. Equal to unitPriceInclusive unless staff typed a
+    // price; the caller records any difference as an auditable deviation.
+    const listUnitPrice = toEffectiveInclusiveUnitPrice(
+      round2(listBase + modifierTotal),
+      taxRatePercent,
+      taxMode,
+    );
+
     return {
       cartItem,
       menuItem: {
@@ -3163,6 +3266,7 @@ export class OrdersService {
       },
       selectedModifiers,
       priced,
+      listUnitPrice,
     };
   }
 
