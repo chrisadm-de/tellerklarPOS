@@ -46,21 +46,22 @@ function Router() {
 // ---- the live order, payment and thank-you pictures (shared) --------------------------------------
 
 function Welcome() {
+  const { t } = useI18n();
   return (
     <div className="m-auto text-center">
-      <p className="text-5xl font-semibold tracking-tight">Welcome</p>
-      <p className="mt-3 text-xl text-muted-foreground">Your order will appear here</p>
+      <p className="text-5xl font-semibold tracking-tight">{t("Willkommen")}</p>
+      <p className="mt-3 text-xl text-muted-foreground">{t("Ihre Bestellung erscheint hier")}</p>
     </div>
   );
 }
 
 function OrderScreen({ state, currency }: { state: DisplayState; currency?: string }) {
-  const { locale } = useI18n();
+  const { t, locale } = useI18n();
   const money = (v: number) => formatCurrency(v, currency, LOCALE_TAGS[locale]);
   if (state.kind === "cart") {
     return (
       <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col" data-screen="order">
-        <p className="mb-6 text-2xl font-semibold">Your order</p>
+        <p className="mb-6 text-2xl font-semibold">{t("Ihre Bestellung")}</p>
         <ul className="flex flex-1 flex-col divide-y divide-border">
           {state.lines.map((l, i) => (
             <li key={i} className="flex items-baseline justify-between gap-6 py-4 text-3xl">
@@ -73,7 +74,7 @@ function OrderScreen({ state, currency }: { state: DisplayState; currency?: stri
           ))}
         </ul>
         <div className="mt-6 flex items-baseline justify-between border-t-2 border-foreground pt-6 text-5xl font-semibold">
-          <span>Total</span>
+          <span>{t("Gesamt")}</span>
           <span className="tabular-nums">{money(state.subtotal)}</span>
         </div>
       </div>
@@ -94,8 +95,8 @@ function OrderScreen({ state, currency }: { state: DisplayState; currency?: stri
   if (state.kind === "paid") {
     return (
       <div className="m-auto text-center" data-screen="thanks">
-        <p className="text-6xl font-semibold tracking-tight">Thank you!</p>
-        <p className="mt-4 text-3xl tabular-nums text-muted-foreground">{money(state.total)} paid</p>
+        <p className="text-6xl font-semibold tracking-tight">{t("Vielen Dank!")}</p>
+        <p className="mt-4 text-3xl tabular-nums text-muted-foreground">{t("{total} bezahlt", { total: money(state.total) })}</p>
       </div>
     );
   }
