@@ -1,0 +1,17 @@
+Kennung,Klasse,Lieferant,Version,Zweck,Lizenz,Kritikalitaet,Wartungszustand,Bewertung,Massnahme,Verantwortlich,Pruefung
+S-01,A,"@nestjs/core, @nestjs/common",11.2.6,Anwendungsrahmen Backend,MIT,hoch,"aktiv, regelmaessige Releases",freigegeben,Keine,CChristinidis,2027-12-17
+S-02,A,"prisma, @prisma/client",6.19.3,"Datenzugriff, Migrationen",Apache-2.0,hoch,"aktiv, kommerzieller Traeger",freigegeben,Migrationspfad bei Hauptversionswechsel im Release-Vermerk pruefen,CChristinidis,2027-12-17
+S-03,A,next,16.4.5,"Web-Rahmen, Server-Rendering",MIT,hoch,"aktiv, hohe Release-Frequenz","freigegeben, beobachten",Sicherheitsupdates zeitnah ziehen; Frequenz erhoeht Regressionsrisiko (R-08),CChristinidis,2027-06-17
+S-04,A,react,19.2.8,Oberflaechenbibliothek,MIT,hoch,aktiv,freigegeben,Keine,CChristinidis,2027-12-17
+S-05,A,jsonwebtoken,9.0.3,Sitzungs-Token,MIT,"hoch, Sicherheitspfad",aktiv,freigegeben,Bei Advisory im Auth-Pfad: Patch innerhalb 7 Tagen (vgl. R-06),CChristinidis,2027-06-17
+S-06,A,"passport, passport-jwt",0.7.0 / 4.0.1,Anmelde-Strategien,MIT,"hoch, Sicherheitspfad","aktiv, aber zieht pause@0.0.1 nach",freigegeben mit Auflage,"pause@0.0.1 (2012, zwei Releases, kein Lizenzfeld) im Auth-Pfad: Ersatz oder Risikoakzeptanz mit Verfallsdatum festlegen (R-12)",CChristinidis,2027-03-17
+S-07,A,bcrypt,6.0.0,Passwort-Hashing,MIT,hoch,aktiv,freigegeben,Keine,CChristinidis,2027-12-17
+S-08,A,sharp,0.35.5,Bildverarbeitung,Apache-2.0 (mit LGPL-3.0 libvips-binary),mittel,"aktiv, gepflegt",freigegeben,LGPL-Binary wird unveraendert mitgeliefert (kein Linking-Konflikt mit AGPL): Begruendung im Verfahren vermerken,CChristinidis,2027-12-17
+S-09,A,zod,4.6.7,"Schemavalidierung, geteilt zwischen Backend und Web",MIT,hoch,aktiv,freigegeben,Keine,CChristinidis,2027-12-17
+S-10,A,socket.io,4.8.3,"Echtzeit-Kanal (KOT, Tisch, Bestellung)",MIT,mittel,aktiv,freigegeben,Keine,CChristinidis,2027-12-17
+S-11,A,node (Basisimage),22-alpine3.22 (Dockerfile) / 24 (CI),Laufzeitumgebung,MIT,hoch,"aktiv, LTS",freigegeben mit Befund,"Ausgeliefert wird Node 22, getestet wird Node 24, engines sagt >=22: drei Aussagen, die auseinanderlaufen. Angleichen oder begruenden (K-07)",CChristinidis,2027-03-17
+S-12,A,postgres (Basisimage),16-alpine,Datenbank in CI und Compose,PostgreSQL License,hoch,aktiv,freigegeben,Hauptversions-Update separat planen (Migrationspfad),CChristinidis,2027-12-17
+S-13,A,Upstream Raktim94/nodedr-restaurant-pos,211 Commits Rueckstand,Herkunft des Forks,AGPL-3.0,hoch,sehr aktiv (taegliche Commits),"freigegeben, Ueberwachung unzureichend","Feste Merge-Kadenz (monatlich), Rueckstand im Lieferantenregister fortschreiben (R-02)",CChristinidis,2027-03-17
+S-14,A,"GitHub Actions, GHCR, Docker Hub",laufend,"CI, Registry, Basisimages",Nutzungsbedingungen,hoch,n/a (Dienst),freigegeben,"Keine kryptografische Signatur der Release-Artefakte (R-05, offener BSI-Befund)",CChristinidis,2027-06-17
+S-15,B,uebrige Produktionsabhaengigkeiten,rund 494 Pakete,transitive und direkte Laufzeitabhaengigkeiten,"Allowlist (MIT, Apache-2.0, ISC, BSD-2/3, BlueOak, 0BSD)",mittel,n/a,freigegeben durch Policy,"Automatik statt Einzelbewertung: pnpm audit als CI-Gate, SBOM je Release, dependabot.yml ergaenzen",CChristinidis,2027-06-17
+S-16,C,Entwicklungsabhaengigkeiten,rund 717 Pakete,"Build, Test, Linting",Allowlist wie Klasse B,niedrig (nicht ausgeliefert),n/a,freigegeben durch Policy,"Nur Audit, keine Lizenzpruefung im Auslieferungsumfang; sharp und Prisma bleiben Klasse A",CChristinidis,2027-06-17
