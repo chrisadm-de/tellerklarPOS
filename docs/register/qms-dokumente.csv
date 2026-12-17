@@ -15,5 +15,6 @@ QMS-13,Security Audit Report August 2026,SECURITY-AUDIT-REPORT.md,CChristinidis,
 QMS-14,Lebensmittelsicherheit und Allergene,docs/FOOD-SAFETY.md,CChristinidis,2027-12-06
 QMS-15,CSP-Rollout-Entscheidung,docs/WEB-CSP.md,CChristinidis,2027-12-15
 QMS-16,Berechtigungen und Bestandsführung,docs/PERMISSIONS-STOCK-PRINTING.md,CChristinidis,2027-12-06
-QMS-17,Prüfliste für Änderungen,.github/PULL_REQUEST_TEMPLATE.md,CChristinidis,2027-12-01
+QMS-17,Prüfliste für Änderungen,.github/PULL_REQUEST_TEMPLATE.md,CChristinidis,2027-12-17
 QMS-18,Dokumentenlenkung dieses Verfahrens,docs/QMS-DOKUMENTENLENKUNG.md,CChristinidis,2027-12-17
+QMS-19,Risiko- und Änderungsmanagement,docs/QMS-RISIKO-UND-AENDERUNGSMANAGEMENT.md,CChristinidis,2027-12-17
