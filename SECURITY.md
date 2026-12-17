@@ -1,5 +1,7 @@
 # Security policy
 
+<!-- qms: id=QMS-01 version=1.0 stand=2026-12-15 autor=CChristinidis freigabe=CChristinidis naechste-pruefung=2027-12-15 -->
+
 ## Reporting a vulnerability
 Please do **not** open a public issue. Email **mail@raktimranjit.com** with a
 description, affected version, and steps to reproduce, or use GitHub's private

@@ -1,5 +1,7 @@
 # Web Content Security Policy rollout
 
+<!-- qms: id=QMS-15 version=1.0 stand=2026-12-15 autor=CChristinidis freigabe=CChristinidis naechste-pruefung=2027-12-15 -->
+
 The web server sends `Content-Security-Policy-Report-Only`. **It observes violations;
 it does not block scripts or provide enforced CSP protection yet.** This is intentional
 for existing restaurant installs, including plain HTTP on a LAN. Do not change the

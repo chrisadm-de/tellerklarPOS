@@ -1,5 +1,7 @@
 # TellerKlar — Master Project Document (fork of Nodedr OrderRestro)
 
+<!-- qms: id=QMS-04 version=1.0 stand=2026-12-06 autor=CChristinidis freigabe=CChristinidis naechste-pruefung=2027-12-06 -->
+
 > Start here. This file is the source of truth for scope, status, and decisions.
 > Companion docs: [`ARCHITECTURE.md`](./ARCHITECTURE.md) (tech stack + why),
 > [`ROADMAP.md`](./ROADMAP.md) (phased build plan / living TODO),

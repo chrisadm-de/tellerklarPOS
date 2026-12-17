@@ -1,5 +1,7 @@
 # Contributing to TellerKlar
 
+<!-- qms: id=QMS-02 version=1.0 stand=2026-12-11 autor=CChristinidis freigabe=CChristinidis naechste-pruefung=2027-12-11 -->
+
 First off — thank you for considering a contribution. This is a young,
 fast-moving project (Phases 0-3 of a 20-module scope are done; see
 [`ROADMAP.md`](./ROADMAP.md)), which means two things for you as a

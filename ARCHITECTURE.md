@@ -1,5 +1,7 @@
 # Architecture
 
+<!-- qms: id=QMS-05 version=1.0 stand=2026-12-06 autor=CChristinidis freigabe=CChristinidis naechste-pruefung=2027-12-06 -->
+
 ## Tech stack
 
 | Layer | Choice | Why |

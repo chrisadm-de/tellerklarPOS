@@ -1,10 +1,20 @@
 # Engineering checklist
 
+<!-- qms: id=QMS-09 version=1.1 stand=2026-12-17 autor=CChristinidis freigabe=CChristinidis naechste-pruefung=2027-12-17 -->
+
 Status: **Verified** = run and observed · **Tested** = automated tests pass ·
 **Implemented** = code written, not run end to end · **Existing** = predates this
 checklist, inspected by reading code only · **Open** = not done · **Blocked** = needs access.
 
-Last updated 2026-11-01. Baseline: backend typecheck clean, 262 unit tests pass, 162 e2e tests (16 suites) pass against Postgres 16 (scratch cluster), web typecheck + production build clean.
+Last updated 2026-12-17 (Testzahlen-Abschnitt auf die gemessene Quelle umgestellt;
+die Abnahmekriterien selbst unverändert, Stand 2026-11-01). Baseline: backend typecheck clean,
+web typecheck + production build clean.
+
+**Testzahlen stehen hier bewusst nicht mehr.** Zwei handgepflegte Zahlen in zwei Dokumenten
+widersprechen sich früher oder später — genau das war der Auslöser für das
+Dokumentenlenkungsverfahren (docs/QMS-DOKUMENTENLENKUNG.md, Abschnitt 4). Aktuelle, gemessene
+Werte stehen in `docs-generated/METRICS.md`, erzeugt in CI aus den Testreports und dort als
+Artefakt `qms-metrics` gesichert (90 Tage).
 
 | Area | Status | Notes |
 |---|---|---|

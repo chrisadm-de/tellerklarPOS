@@ -1,5 +1,7 @@
 # Permissions, stock tracking, thermal printing, KDS station
 
+<!-- qms: id=QMS-16 version=1.0 stand=2026-12-06 autor=CChristinidis freigabe=CChristinidis naechste-pruefung=2027-12-06 -->
+
 ## Roles: read-only menu/tables and the sales policy
 
 | Permission | Grants |

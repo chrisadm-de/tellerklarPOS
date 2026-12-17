@@ -1,5 +1,7 @@
 # Design System
 
+<!-- qms: id=QMS-06 version=1.0 stand=2026-12-02 autor=CChristinidis freigabe=CChristinidis naechste-pruefung=2027-12-02 -->
+
 Bar to hit: Stripe Dashboard, Linear, Notion, Vercel, Raycast, Arc, Figma,
 Framer, Shopify Admin, Clerk Dashboard. Minimal, spacious, confident
 typography, restrained color, real motion — not a "POS with rounded

@@ -1,3 +1,5 @@
+<!-- qms: id=QMS-17 version=1.0 stand=2026-12-01 autor=CChristinidis freigabe=CChristinidis naechste-pruefung=2027-12-01 -->
+
 <!-- PR title must read `type(scope): summary`, e.g. `fix(orders): round loyalty
      balance with a set`. Types: feat fix perf refactor docs test build ci chore revert.
      See CONTRIBUTING.md > Commit messages. -->

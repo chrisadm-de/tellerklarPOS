@@ -1,5 +1,7 @@
 # Security audit report — 15 August 2026
 
+<!-- qms: id=QMS-13 version=1.0 stand=2026-08-15 autor=CChristinidis freigabe=CChristinidis naechste-pruefung=2027-08-15 -->
+
 Scope: full-repository security audit of Nodedr OrderRestro (auth/sessions,
 RBAC/multi-tenant isolation, API input validation/uploads/CORS/secrets,
 money/POS logic, dependencies) plus Windows/MSIX packaging readiness,

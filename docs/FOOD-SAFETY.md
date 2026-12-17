@@ -1,5 +1,7 @@
 # Allergy and food-safety information: what TellerKlar does today
 
+<!-- qms: id=QMS-14 version=1.0 stand=2026-12-06 autor=CChristinidis freigabe=CChristinidis naechste-pruefung=2027-12-06 -->
+
 Updated 2026-12-01 with the optional allergen declaration workflow. This page says what exists, what was fixed, and what is **not** built. It is not legal or
 food-safety advice. TellerKlar does not make a restaurant HACCP-certified, allergen-safe or legally compliant, and
 nothing in it should be presented to guests as a guarantee. Requirements differ by country, region and business

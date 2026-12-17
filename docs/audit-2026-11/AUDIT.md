@@ -1,5 +1,7 @@
 # TellerKlar audit, 2026-11-13
 
+<!-- qms: id=QMS-12 version=1.0 stand=2026-12-06 autor=CChristinidis freigabe=CChristinidis naechste-pruefung=2027-12-17 -->
+
 Checked against a local scratch Postgres (never production). "Verified" means exercised through UI or API against the
 database; "read" means only read in code.
 
@@ -43,6 +45,12 @@ offline, kept through a restart, sent once with an idempotency key, refusals kep
 * Web: `tsc --noEmit` and `eslint` clean; `next build` succeeds.
 * Phone library tests: 42 passed.
 * Screenshots: `docs/audit-2026-11/`.
+
+**Die Zahlen oben sind der Stand des Prüfdatums 2026-11-13 und bleiben als historischer Beleg unverändert.**
+Sie sind keine Aussage über den heutigen Testbestand — dafür gilt die gemessene Quelle:
+`docs-generated/METRICS.md`, in CI bei jedem Push aus den Testreports erzeugt und als Artefakt
+`qms-metrics` gesichert (Aufbewahrung 90 Tage). Lokal erzeugbar mit `node scripts/dev/docctl.mjs metrics`.
+Hintergrund: docs/QMS-DOKUMENTENLENKUNG.md, Abschnitt 4.
 
 ## Deployment
 

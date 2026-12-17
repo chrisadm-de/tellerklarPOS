@@ -1,5 +1,7 @@
 # Datenschutz und TOMs (DSGVO / GOBD) — TellerKlar
 
+<!-- qms: id=QMS-08 version=1.0 stand=2026-12-06 autor=CChristinidis freigabe=CChristinidis naechste-pruefung=2027-12-06 -->
+
 Dieser Text beschreibt, wie TellerKlar personenbezogene Daten verarbeitet,
 welche technischen und organisatorischen Maßnahmen (TOMs, Art. 32 DSGVO) im
 Produkt umgesetzt sind, und wo die Grenze zwischen Produkt und Betrieb liegt.

@@ -1,0 +1,19 @@
+Kennung,Titel,Pfad,Verantwortlich,Nächste Prüfung
+QMS-01,Richtlinie Informationssicherheit,SECURITY.md,CChristinidis,2027-12-15
+QMS-02,Beitrags- und Reviewprozess,CONTRIBUTING.md,CChristinidis,2027-12-11
+QMS-03,Rollen und Verantwortlichkeiten,MAINTAINERS.md,CChristinidis,2027-11-01
+QMS-04,Produktumfang und Grundsätze,PROJECT.md,CChristinidis,2027-12-06
+QMS-05,Architektur und Technologieentscheidungen,ARCHITECTURE.md,CChristinidis,2027-12-06
+QMS-06,Design- und Abnahmekriterien der Oberfläche,DESIGN_SYSTEM.md,CChristinidis,2027-12-02
+QMS-07,Phasenplan und Umsetzungsstatus,ROADMAP.md,CChristinidis,2027-12-06
+QMS-08,Datenschutz und technische Maßnahmen,docs/DSGVO-TOMS.md,CChristinidis,2027-12-06
+QMS-09,Engineering-Abnahmekriterien,docs/ENGINEERING-CHECKLIST.md,CChristinidis,2027-12-17
+QMS-10,BSI-Hardening-Befundregister,docs/BSI-HARDENING-2026-12.md,CChristinidis,2027-12-15
+QMS-11,Auditbericht November 2026,docs/AUDIT-2026-11.md,CChristinidis,2027-11-14
+QMS-12,Auditbericht Detail 2026-11-13,docs/audit-2026-11/AUDIT.md,CChristinidis,2027-12-17
+QMS-13,Security Audit Report August 2026,SECURITY-AUDIT-REPORT.md,CChristinidis,2027-08-15
+QMS-14,Lebensmittelsicherheit und Allergene,docs/FOOD-SAFETY.md,CChristinidis,2027-12-06
+QMS-15,CSP-Rollout-Entscheidung,docs/WEB-CSP.md,CChristinidis,2027-12-15
+QMS-16,Berechtigungen und Bestandsführung,docs/PERMISSIONS-STOCK-PRINTING.md,CChristinidis,2027-12-06
+QMS-17,Prüfliste für Änderungen,.github/PULL_REQUEST_TEMPLATE.md,CChristinidis,2027-12-01
+QMS-18,Dokumentenlenkung dieses Verfahrens,docs/QMS-DOKUMENTENLENKUNG.md,CChristinidis,2027-12-17

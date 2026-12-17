@@ -1,5 +1,7 @@
 # Roadmap / Living TODO
 
+<!-- qms: id=QMS-07 version=1.0 stand=2026-12-06 autor=CChristinidis freigabe=CChristinidis naechste-pruefung=2027-12-06 -->
+
 Checkboxes are the actual status — trust these (and `git log`) over prose in
 `PROJECT.md`. Update this file at the end of every work session.
 

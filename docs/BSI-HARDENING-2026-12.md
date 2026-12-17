@@ -1,5 +1,7 @@
 # BSI IT-Grundschutz pass — review record
 
+<!-- qms: id=QMS-10 version=1.0 stand=2026-12-15 autor=CChristinidis freigabe=CChristinidis naechste-pruefung=2027-12-15 -->
+
 Scope: `apps/backend/src`, `apps/web`, deployment config. Read-only audit first,
 then four small fixes. Nothing was sent to a fiscal or payment interface.
 

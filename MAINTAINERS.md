@@ -1,5 +1,7 @@
 # Maintainers
 
+<!-- qms: id=QMS-03 version=1.0 stand=2026-11-01 autor=CChristinidis freigabe=CChristinidis naechste-pruefung=2027-11-01 -->
+
 | Name | Role | Contact |
 |---|---|---|
 | Raktim Ranjit | Lead Maintainer | [raktimranjit.com](https://www.raktimranjit.com/) · mail@raktimranjit.com · [@Raktim94](https://github.com/Raktim94) |
