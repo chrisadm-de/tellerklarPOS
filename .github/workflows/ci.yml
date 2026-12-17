@@ -70,6 +70,22 @@ jobs:
         with: { generate: 'true' }
       - name: Dependency audit (production)
         run: pnpm audit --prod --audit-level moderate
+      # 8.4.2: ohne Allowlist ist die Lizenzpruefung ein Bericht, den niemand liest. Mit
+      # Allowlist ist sie eine Regel — neue Abhaengigkeit mit unbekannter Lizenz blockiert.
+      # Begruendete Ausnahmen stehen im Skript und im Lieferantenregister.
+      - name: Lizenz-Gate (Produktionsabhaengigkeiten)
+        run: node scripts/dev/docctl.mjs licenses
+      # 8.4.1 / 8.5.2: beantwortet "was ist in dieser Version" ohne Lockfile-Lektuere.
+      # CycloneDX ist das Format, das Werkzeuge und Auditoren erwarten.
+      - name: SBOM erzeugen
+        run: pnpm sbom --sbom-format cyclonedx --prod --lockfile-only > "$GITHUB_WORKSPACE/sbom.cdx.json"
+      - name: SBOM als Artefakt sichern
+        uses: actions/upload-artifact@v7
+        with:
+          name: sbom-cyclonedx
+          path: sbom.cdx.json
+          retention-days: 90
+          if-no-files-found: error
       - name: Typecheck
         run: pnpm -r --if-present typecheck
       - name: Lint (never autofixes; run eslint --fix locally and review the diff)

@@ -3,9 +3,10 @@
  * docctl — Dokumentenlenkung nach ISO 9001:2015, 7.5.2 (Erstellen und Aktualisieren)
  * und 7.5.3 (Lenkung dokumentierter Information).
  *
- * Zwei Betriebsarten:
+ * Drei Betriebsarten:
  *   node scripts/dev/docctl.mjs check     Prüft gelenkte Dokumente gegen das Register. Exit 1 bei Fehlern.
  *   node scripts/dev/docctl.mjs metrics    Erzeugt docs-generated/METRICS.md aus Testreports statt Handpflege.
+ *   node scripts/dev/docctl.mjs licenses   Prüft Produktionslizenzen gegen die Allowlist (8.4.2).
  *
  * Grundsatz: Nur Dokumente, die in docs/register/qms-dokumente.csv stehen, sind "gelenkt"
  * und werden geprüft. Die übrige Fachdokumentation bleibt unangetastet — niemand pflegt
@@ -15,6 +16,7 @@
  */
 import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { execFileSync } from 'node:child_process';
 
 const ROOT = process.env.DOCCTL_ROOT || process.cwd();
 const REGISTER = join(ROOT, 'docs/register/qms-dokumente.csv');
@@ -223,10 +225,88 @@ function metrics() {
   console.log(`\nGeschrieben: ${relative(ROOT, out)} (${measured} von ${REPORTS.length} Reports gelesen)`);
 }
 
+// ---------------------------------------------------------------- licenses
+/**
+ * Lizenz-Gate fuer Produktionsabhaengigkeiten (ISO 9001 8.4.2).
+ *
+ * Ohne Allowlist ist die Lizenzpruefung ein Bericht, den niemand liest. Mit Allowlist
+ * ist sie eine Regel: eine neue Abhaengigkeit mit unbekannter oder unzulaessiger Lizenz
+ * blockiert den Merge, und die Ausnahme muss bewusst ins Register geschrieben werden.
+ *
+ * Die Allowlist steht in docs/QMS-KOMPETENZ-UND-LIEFERANTEN.md, Abschnitt 3.3.
+ */
+const LICENSE_ALLOW = new Set([
+  'MIT', 'MIT-0', 'Apache-2.0', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause',
+  'BlueOak-1.0.0', '0BSD', 'Zlib', 'Python-2.0', 'PostgreSQL',
+]);
+
+// Ausnahmen mit Begruendung. Jede Zeile entspricht einem Registereintrag — keine
+// stillen Ausnahmen: wer hier etwas ergaenzt, schreibt den Grund daneben.
+const LICENSE_EXCEPTIONS = [
+  { name: '@img/sharp-libvips-linux-x64', reason: 'LGPL-3.0-Binary, unveraendert mitgeliefert (S-08)' },
+  { name: 'caniuse-lite', reason: 'CC-BY-4.0 Build-Daten, nicht ausgeliefert' },
+  { name: 'json-schema', reason: '(AFL-2.1 OR BSD-3-Clause) — ueber BSD-Option zulaessig' },
+  { name: 'node-forge', reason: '(BSD-3-Clause OR GPL-2.0) — ueber BSD-Option zulaessig' },
+  { name: 'jszip', reason: '(MIT OR GPL-3.0-or-later) — ueber MIT-Option zulaessig' },
+  { name: 'pako', reason: '(MIT AND Zlib) — beide permissiv' },
+  { name: 'victory-vendor', reason: '(MIT AND ISC) — beide permissiv' },
+  { name: 'argparse', reason: 'Python-2.0 — permissiv, keine Copyleft-Pflicht' },
+  // Offener Befund, nicht erledigt: pause hat kein license-Feld, seit 2012 zwei Releases,
+  // kommt ueber passport in den Auth-Pfad. Als Ausnahme gefuehrt, damit der Gate nicht
+  // dauerhaft rot steht — aber sichtbar in jedem Lauf und mit Risiko R-12 verknuepft.
+  { name: 'pause', reason: 'Unknown — offener Befund R-12, Entscheidung bis 2027-03-17' },
+];
+
+function licenses() {
+  const raw = execFileSync('pnpm', ['licenses', 'list', '--prod', '--json'], {
+    cwd: ROOT, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024,
+  });
+  const data = JSON.parse(raw);
+  const exceptions = new Map(LICENSE_EXCEPTIONS.map((e) => [e.name, e.reason]));
+
+  let checked = 0;
+  const violations = [];
+
+  for (const [license, items] of Object.entries(data)) {
+    const allowed = LICENSE_ALLOW.has(license);
+    // Dual-Lizenzen ("A OR B") sind zulaessig, wenn eine Seite permissiv ist.
+    const dual = license.includes(' OR ') && license.replace(/[()]/g, '').split(' OR ')
+      .some((part) => LICENSE_ALLOW.has(part.trim()));
+
+    for (const item of items) {
+      const versions = item.versions || ['?'];
+      for (const version of versions) {
+        checked++;
+        if (allowed || dual) continue;
+        if (exceptions.has(item.name)) continue;
+        violations.push({ name: item.name, version, license });
+      }
+    }
+  }
+
+  console.log(`${checked} Produktionspakete geprueft · ${LICENSE_ALLOW.size} Lizenzen erlaubt · ${exceptions.size} begruendete Ausnahmen`);
+
+  if (violations.length) {
+    console.error('\nNicht freigegebene Lizenzen:');
+    for (const v of violations) {
+      console.error(`  ${v.name}@${v.version} — ${v.license}`);
+    }
+    console.error('\nEntweder ersetzen, oder mit Begruendung in LICENSE_EXCEPTIONS und im Lieferantenregister (docs/register/qms-lieferanten.csv) aufnehmen.');
+    process.exit(1);
+  }
+
+  if (exceptions.size) {
+    console.log('Begruendete Ausnahmen:');
+    for (const [name, reason] of exceptions) console.log(`  ${name}: ${reason}`);
+  }
+  console.log('Lizenz-Gate: bestanden');
+}
+
 const mode = process.argv[2] || 'check';
 if (mode === 'check') check();
 else if (mode === 'metrics') metrics();
+else if (mode === 'licenses') licenses();
 else {
-  console.error('Aufruf: node scripts/dev/docctl.mjs [check|metrics]');
+  console.error('Aufruf: node scripts/dev/docctl.mjs [check|metrics|licenses]');
   process.exit(2);
 }
