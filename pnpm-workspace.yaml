@@ -44,6 +44,11 @@ overrides:
   # GHSA-2756-j7rr-9464 (high, Zip Slip). exceljs@4.4.0 still pins unzipper ^0.10.11;
   # 0.12.x keeps the Parse({forceStream}) API exceljs uses, so this is a safe collapse.
   unzipper: ^0.12.4
+  # GHSA-rfgr-cjwv-66j6 (moderate, ReDoS in range parsing), published 2026-12-15.
+  # Scoped by range on purpose: semver 6.x and 7.x coexist in the tree, and a blanket
+  # pin would drag the 6.x consumers (node-exports-info) onto a major they never asked for.
+  "semver@>=7.0.0 <7.8.6": 7.8.6
+  "semver@>=6.0.0 <6.3.2": 6.3.2
 allowBuilds:
   '@prisma/client': true
   '@prisma/engines': true
