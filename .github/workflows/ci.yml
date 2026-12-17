@@ -78,9 +78,23 @@ jobs:
           (cd apps/web && pnpm exec eslint .)
       - name: Backend unit tests
         working-directory: apps/backend
-        run: pnpm exec jest
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/.metrics"
+          pnpm exec jest --json --outputFile="$GITHUB_WORKSPACE/.metrics/jest-unit.json"
       - name: Web unit tests
         run: pnpm --filter ./apps/web test
+      # Testzahlen werden gemessen, nicht geschrieben. Ein handgepflegter Wert in einem
+      # Dokument widerspricht sonst frueher oder spaeter einem zweiten — genau das war
+      # der Ausloeser fuer docctl. Quelle: docs-generated/METRICS.md.
+      - name: Qualitaetskennzahlen erzeugen
+        run: node scripts/dev/docctl.mjs metrics
+      - name: Kennzahlen als Artefakt sichern
+        uses: actions/upload-artifact@v7
+        with:
+          name: qms-metrics
+          path: docs-generated/METRICS.md
+          retention-days: 90
+          if-no-files-found: error
 
   build:
     name: Build
@@ -221,12 +235,28 @@ jobs:
           node mobile/test/menu-pause.chrome.cjs
           node mobile/test/allergens.chrome.cjs
 
+  # Dokumentenlenkung nach ISO 9001 7.5.2/7.5.3. Bewusst OHNE den code-Filter: eine Regel,
+  # die ausgerechnet Doku-Pull-Requests ueberspringt, greift dort nicht, wo sie gebraucht wird.
+  # Kein pnpm install noetig — docctl hat keine Abhaengigkeiten.
+  docs:
+    name: Dokumentenlenkung
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Gelenkte Dokumente pruefen
+        run: node scripts/dev/docctl.mjs check
+
   # The one status to require in branch protection. It passes when every job succeeded, or when the heavy jobs
   # were skipped on purpose (documentation-only pull request). A failure, a cancellation, or a failed change
-  # detection fails it.
+  # detection fails it. Document control runs on every change and must therefore never be skipped.
   gate:
     name: CI gate
-    needs: [changes, static, build, e2e, mobile-offline-layer]
+    needs: [changes, docs, static, build, e2e, mobile-offline-layer]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -235,10 +265,13 @@ jobs:
         env:
           CHANGES: ${{ needs.changes.result }}
           CODE: ${{ needs.changes.outputs.code }}
+          DOCS: ${{ needs.docs.result }}
           RESULTS: ${{ needs.static.result }} ${{ needs.build.result }} ${{ needs.e2e.result }} ${{ needs.mobile-offline-layer.result }}
         run: |
-          echo "changes=$CHANGES code=$CODE jobs: $RESULTS"
+          echo "changes=$CHANGES code=$CODE docs=$DOCS jobs: $RESULTS"
           [ "$CHANGES" = "success" ] || { echo "Change detection did not succeed"; exit 1; }
+          # Die Dokumentenlenkung laeuft bei jeder Aenderung, auch bei reinen Doku-PRs.
+          [ "$DOCS" = "success" ] || { echo "Document control finished as '$DOCS'"; exit 1; }
           if [ "$CODE" = "true" ]; then
             for r in $RESULTS; do [ "$r" = "success" ] || { echo "A required job finished as '$r'"; exit 1; }; done
           else

@@ -23,3 +23,8 @@ windows/msix/Launcher/obj/
 # XRechnung build temp
 apps/backend/.xr-tmp-*/
 .xr-tmp-*/
+
+# ISO 9001: gemessene Kennzahlen (docs-generated/METRICS.md) werden in CI erzeugt und
+# als Artefakt qms-metrics gesichert, nicht von Hand gepflegt und nicht eingecheckt.
+docs-generated/
+.metrics/
