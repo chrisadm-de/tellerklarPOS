@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>TellerKlar — Abteilungen, Zugriffs-Ausnahmen &amp; Rechnungslesen</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm; }
+  :root { --ink:#111827; --mute:#6b7280; --line:#e5e7eb; --brand:#9f1239; --bg:#fafafa; --card:#fff; --ok:#15803d; --warn:#b45309; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,"Liberation Sans",Arial,sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: clamp(28px,5vw,40px); line-height:1.1; letter-spacing:-.02em; margin:0 0 8px; }
+  h2 { font-size: 24px; letter-spacing:-.01em; margin: 44px 0 10px; padding-bottom: 8px; border-bottom: 2px solid var(--line); break-after: avoid; }
+  h3 { font-size: 17px; margin: 24px 0 6px; break-after: avoid; }
+  p { margin: 8px 0; max-width: 68ch; }
+  .lead { font-size: 18px; color: var(--mute); }
+  .kicker { color: var(--brand); font-weight: 600; letter-spacing:.08em; text-transform: uppercase; font-size: 12px; }
+  code, kbd { font: 13.5px ui-monospace,"Liberation Mono",Menlo,Consolas,monospace; background:#f1f5f9; border:1px solid var(--line); padding: 1px 5px; border-radius: 4px; }
+  pre { background:#0f172a; color:#e2e8f0; padding: 14px 16px; border-radius: 10px; overflow-x:auto; font: 13.5px/1.5 ui-monospace,"Liberation Mono",Menlo,Consolas,monospace; break-inside: avoid; }
+  pre code { background:none; border:0; padding:0; color:inherit; }
+  figure { margin: 16px 0; break-inside: avoid; }
+  figure img { display:block; max-width:100%; height:auto; border:1px solid var(--line); border-radius: 10px; background:#fff; }
+  figcaption { color: var(--mute); font-size: 14px; margin-top: 6px; }
+  .pair { display:grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items:start; }
+  .pair.phone { grid-template-columns: minmax(0,260px) 1fr; }
+  @media (max-width:640px){ .pair, .pair.phone { grid-template-columns: 1fr; } }
+  table { border-collapse: collapse; width:100%; font-size: 14.5px; margin: 12px 0; break-inside: avoid; }
+  th,td { border:1px solid var(--line); padding: 8px 10px; text-align:left; vertical-align: top; }
+  th { background:#f3f4f6; }
+  .note,.warn,.ok { padding: 10px 14px; border-radius: 8px; margin: 14px 0; border-left: 4px solid; break-inside: avoid; }
+  .note { background:#eff6ff; border-color:#3b82f6; } .warn { background:#fffbeb; border-color:#f59e0b; } .ok { background:#f0fdf4; border-color:#22c55e; }
+  ol.steps { counter-reset: s; list-style:none; padding:0; }
+  ol.steps li { counter-increment: s; position:relative; padding-left: 40px; margin: 12px 0; }
+  ol.steps li::before { content: counter(s); position:absolute; left:0; top:0; width:28px; height:28px; border-radius:50%; background:var(--brand); color:#fff; font-weight:600; display:grid; place-items:center; font-size:14px; }
+  nav.toc { background:var(--card); border:1px solid var(--line); border-radius:10px; padding: 12px 18px; margin: 20px 0; }
+  nav.toc ol { margin:6px 0; padding-left: 20px; columns: 2; } @media (max-width:640px){ nav.toc ol { columns:1; } }
+  a { color: var(--brand); }
+  a:focus-visible { outline: 3px solid #fb7185; outline-offset: 2px; }
+  @media print { body { background:#fff; font-size: 11pt; } main { padding:0; max-width:none; } h2 { margin-top: 26px; } a { color: inherit; text-decoration: none; } nav.toc { display:none; } }
+</style>
+</head>
+<body>
+<main>
+  <p class="kicker">TellerKlar · Tutorial</p>
+  <h1>Abteilungen, Zugriffs-Ausnahmen &amp; Rechnungslesen</h1>
+  <p class="lead">Ordnen Sie Ihr Personal in Teams, geben Sie einer Person etwas mehr (oder weniger) Zugriff als ihre Rolle vorsieht, und übernehmen Lieferantenrechnungen aus eingefügtem Text. Außerdem: TellerKlar auf jeder Plattform installieren.</p>
+
+  <nav class="toc" aria-label="Inhalt">
+    <strong>In dieser Anleitung</strong>
+    <ol>
+      <li><a href="#install">Auf Ihrer Plattform installieren</a></li>
+      <li><a href="#dashboard">Das Dashboard</a></li>
+      <li><a href="#departments">Abteilungen</a></li>
+      <li><a href="#access">Zugriffs-Ausnahmen</a></li>
+      <li><a href="#invoice">Rechnungstext auslesen</a></li>
+      <li><a href="#security">Wie es sicher bleibt</a></li>
+      <li><a href="#faq">Fehlerbehebung</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="install">1. Auf Ihrer Plattform installieren</h2>
+  <p>TellerKlar läuft auf einem Computer in Ihrem Restaurant (dem <em>Server</em>). Alle anderen — Tablets, Handys, der Küchenbildschirm — öffnen es im Browser oder in der mobilen App. Wählen Sie die Server-Variante für Ihren Computer:</p>
+  <table>
+    <thead><tr><th>Vorhanden</th><th>Diese Variante nutzen</th><th>Aufwand</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Ubuntu-/Debian-PC, Mini-PC oder Raspberry Pi 4/5 (64-bit)</strong></td><td>Einzeilen-Installer (<code>.deb</code>, amd64 und arm64)</td><td>2 Minuten. Beste Wahl.</td></tr>
+      <tr><td><strong>Windows 10 / 11</strong></td><td>Docker Desktop + <code>install.sh</code> aus WSL2 oder Git Bash; oder die Microsoft-Store-App</td><td>ca. 15 Minuten</td></tr>
+      <tr><td><strong>macOS</strong></td><td>Docker Desktop + <code>install.sh</code></td><td>ca. 10 Minuten</td></tr>
+      <tr><td><strong>CasaOS / ZimaOS Homeserver</strong></td><td>App-Installation mit einem Klick</td><td>2 Minuten</td></tr>
+      <tr><td><strong>Android-Handy/-Tablet, iPhone/iPad</strong></td><td>Kein Server. Nutzen Sie die TellerKlar Mobile App oder einen beliebigen Browser, um sich mit dem Server zu verbinden.</td><td>1 Minute</td></tr>
+    </tbody>
+  </table>
+  <div class="note"><strong>Empfehlung:</strong> ein kleiner, immer laufender Linux-Rechner ist der zuverlässigste Server. Nutzen Sie Windows oder macOS, wenn das Ihr bestehendes Restaurant-Gerät ist.</div>
+
+  <h3>Ubuntu / Debian / Raspberry Pi</h3>
+  <pre><code>curl -fsSL https://tellerklar.nodedr.com/install-linux.sh | sudo bash</code></pre>
+  <p>Installiert Docker, falls er fehlt, prüft den Download und startet die App auf Port <code>1995</code>.</p>
+
+  <h3>Windows</h3>
+  <ol class="steps">
+    <li>PowerShell öffnen und <code>winget install Docker.DockerDesktop</code> ausführen. Falls gefragt: neu starten, das WSL2-Backend akzeptieren und Docker Desktop einmal öffnen.</li>
+    <li><strong>WSL2</strong> (Ubuntu) oder <strong>Git Bash</strong> öffnen — reines PowerShell kann das Install-Skript nicht ausführen.</li>
+    <li>Ausführen:
+<pre><code>git clone https://github.com/Raktim94/nodedr-restaurant-pos.git
+cd tellerklarPOS
+./install.sh</code></pre></li>
+  </ol>
+
+  <h3>macOS</h3>
+  <ol class="steps">
+    <li><code>brew install --cask docker</code>, dann Docker.app einmal öffnen, damit die Engine läuft.</li>
+    <li>Dieselben drei Befehle wie unter Windows (<code>git clone</code>, <code>cd</code>, <code>./install.sh</code>) im Terminal ausführen.</li>
+  </ol>
+
+  <h3>Erste Anmeldung</h3>
+  <p>Auf dem Server <code>http://localhost:1995</code> öffnen, oder von einem anderen Gerät im selben WLAN <code>http://&lt;server-ip&gt;:1995</code>. Legen Sie Ihr Restaurant unter <code>/signup</code> an. Um mit Beispieldaten zu testen, mit <code>./install.sh --demo</code> installieren und als <code>owner@demo.local</code> / <code>Password123!</code> anmelden (vor echtem Einsatz ändern).</p>
+  <div class="warn">Bestehende Installation aktualisieren? Diese Funktionen bringen eine kleine Datenbankmigration mit. Sie wird beim Start automatisch angewendet; vorher ein Backup ziehen (Einstellungen → Backup).</div>
+
+  <h2 id="dashboard">2. Das Dashboard</h2>
+  <p>Das Dashboard ist der erste Bildschirm nach der Anmeldung. Es beantwortet drei Fragen der Reihe nach: <em>wie viel haben wir gemacht</em> (die große Umsatzkarte), <em>was braucht mich gerade</em> (Bestellungen, Tische, Küchen-Warteschlange, dann offene Zahlungen und niedriger Lagerbestand) und <em>wie entwickelt sich das</em> (14-Tage-Umsatz und -Schwund).</p>
+  <figure><img src="screenshots/sa-dashboard-desktop.png" alt="TellerKlar-Dashboard am Desktop: Umsatzkarte, Bestell- und Tischzahlen, Umsatztrend und letzte Transaktionen" width="1440" height="1119"><figcaption>Desktop. Jede Karte verlinkt auf die vollen Datensätze hinter der Zahl.</figcaption></figure>
+  <div class="pair phone">
+    <figure><img src="screenshots/sa-dashboard-mobile.png" alt="Dashboard am Handy" width="375" height="2441"><figcaption>Handy (375 px).</figcaption></figure>
+    <figure><img src="screenshots/sa-dashboard-dark.png" alt="Dashboard im Dunkelmodus" width="1440" height="900"><figcaption>Der Dunkelmodus ist separat gestaltet, nicht invertiert.</figcaption></figure>
+  </div>
+  <p>Dieses Release hat das Dashboard poliert: eine einzelne Karte am Handy spannt jetzt über die volle Zeile, ein leeres Diagramm hinterlässt kein großes leeres Panel, und die Erstattungs-Schaltfläche in Letzte Transaktionen ist ein eigenes, beschriftetes Element (vorher war ein Button in einem Button verschachtelt, was die Tastaturbedienung brach). Mit <strong>Anpassen</strong> lassen sich Karten aus- oder umsortieren.</p>
+
+  <h2 id="departments">3. Abteilungen</h2>
+  <p>Eine Abteilung ist ein Etikett für ein Team — Küche, Service, Buchhaltung. Sie hilft, Personen schnell zu finden. <strong>Sie gewährt keinerlei Zugriff</strong>; was eine Person tun darf, kommt weiterhin aus ihrer Rolle.</p>
+  <figure><img src="screenshots/sa-staff-desktop.png" alt="Einstellungen, Personal: Filter-Chips je Abteilung, Personaltabelle mit Abteilungsspalte und Abteilungen-Karte" width="1440" height="996"><figcaption>Einstellungen → Personal. Auf einen Chip klicken, um die Liste zu filtern.</figcaption></figure>
+  <ol class="steps">
+    <li><strong>Einstellungen → Personal</strong> öffnen und zu <strong>Abteilungen</strong> scrollen.</li>
+    <li>Namen eintippen und <strong>Hinzufügen</strong> drücken. Mit dem Stift umbenennen, mit dem Mülleimer löschen (Personen bleiben erhalten, nur ohne Zuordnung).</li>
+    <li>Beim <strong>Hinzufügen von Personal</strong> (oder Bearbeiten) eine Abteilung wählen. Die Tabelle filtert sich über die Chips darüber.</li>
+  </ol>
+
+  <h2 id="access">4. Zugriffs-Ausnahmen</h2>
+  <p>Manchmal braucht eine Person genau eine Sache anders, als ihre Rolle es vorsieht: ein Küchenchef, der eine Inventur mitmacht, oder eine Servierkraft, die keine Rabatte geben darf. Statt eine neue Rolle zu bauen, setzen Sie für diese Person eine <strong>Ausnahme</strong>.</p>
+  <div class="pair">
+    <figure><img src="screenshots/sa-access-desktop.png" alt="Zugriffsdialog mit Rolle / Erlauben / Blockieren für jede Berechtigung" width="1440" height="900"><figcaption>Rolle = der Rolle folgen. Erlauben = hinzufügen. Blockieren = entfernen.</figcaption></figure>
+    <figure><img src="screenshots/sa-access-dark.png" alt="Zugriffsdialog im Dunkelmodus" width="1440" height="900"><figcaption>Derselbe Dialog im Dunkelmodus.</figcaption></figure>
+  </div>
+  <ol class="steps">
+    <li>In <strong>Einstellungen → Personal</strong> auf <strong>Zugriff</strong> in der Zeile der Person drücken (Schild-Symbol am Handy). Die Zahl zeigt, wie viele Ausnahmen sie hat.</li>
+    <li>Für jede Berechtigung <strong>Rolle</strong> (unverändert), <strong>Erlauben</strong> oder <strong>Blockieren</strong> wählen. Jede Zeile sagt an, ob die Rolle sie bereits enthält.</li>
+    <li>Optional <strong>Ausnahmen enden am</strong> setzen — der Zugriff kehrt dann von selbst zum Normalzustand zurück — und einen <strong>Grund</strong> für die Dokumentation vermerken.</li>
+    <li><strong>Zugriff speichern</strong>. Es greift bei ihrer aller nächsten Aktion; sie müssen sich nicht abmelden.</li>
+  </ol>
+  <h3>Regeln, die es sicher halten</h3>
+  <ul>
+    <li><strong>Blockieren gewinnt immer</strong> — gegen die Rolle und gegen eine Erlaubnis.</li>
+    <li>Sie können nur <strong>Erlauben</strong>, was Sie selbst besitzen. Andernfalls ist die Option deaktiviert, und der Server setzt das ebenfalls durch.</li>
+    <li>Sie können <strong>keine eigenen</strong> Ausnahmen ändern, und das <strong>Eigentümer</strong>-konto erhält keine Ausnahmen — niemand kann das Geschäft aussperren.</li>
+    <li>Benötigt beides: <em>Benutzer verwalten</em> und <em>Rollen verwalten</em>. Jede Änderung landet im Audit-Log.</li>
+  </ul>
+  <figure class="phone"><img src="screenshots/sa-access-mobile.png" alt="Zugriffsdialog am Handy" width="375" height="812" style="max-width:260px"><figcaption>Am Handy scrollt die Liste innerhalb des Dialogs, Speichern bleibt sichtbar.</figcaption></figure>
+
+  <h2 id="invoice">5. Rechnungstext auslesen</h2>
+  <p>Wenn ein Lieferant eine Rechnung als PDF oder E-Mail schickt, kopieren Sie ihren Text und lassen TellerKlar das Formular ausfüllen.</p>
+  <figure><img src="screenshots/sa-invoice-desktop.png" alt="Dialog Lieferantenrechnung mit eingefügtem Text und ausgefülltem Formular" width="1440" height="900"><figcaption>Beschaffung → Lieferantenrechnungen → Neue Rechnung.</figcaption></figure>
+  <ol class="steps">
+    <li><strong>Lager → Beschaffung</strong> öffnen, dann <strong>Neue Rechnung</strong>.</li>
+    <li>Den Rechnungstext in das Feld einfügen und <strong>Rechnung auslesen</strong> drücken.</li>
+    <li>Rechnungsnummer, Daten und Gesamtsumme werden eingetragen. Stimmt der Lieferantenname auf der Rechnung exakt mit einem Ihrer Lieferanten überein, wird er gewählt; sonst auswählen.</li>
+    <li><strong>Jedes Feld prüfen</strong>, dann <strong>Rechnung hinzufügen</strong>. Gespeichert wird erst, wenn Sie drücken.</li>
+  </ol>
+  <p>Es versteht gängige europäische Formate: <code>03.11.2026</code>, <code>3 Nov 2026</code>, <code>1.234,56 €</code>, <code>EUR 1.234,56</code>, USt-/VAT-Zeilen und USt-IDs (UStID) mit Prüfzifferntest. Alles, was es nicht findet oder anzweifelt, landet in einem gelben Hinweis, damit Sie es prüfen, statt dem Auslesen blind zu vertrauen.</p>
+  <div class="note">Es liest nur Text — es macht kein OCR auf Fotos oder gescannte PDFs. Bei einem Scan zunächst „Text aus Bild kopieren" am Handy nutzen. Weil es auf reinem Text arbeitet, verhält es sich auf Windows, macOS, Linux, Android und iOS identisch.</div>
+
+  <h2 id="security">6. Wie es sicher bleibt</h2>
+  <ul>
+    <li>Berechtigungen werden serverseitig für jede Anfrage geprüft — mit der aktuellen Rolle <em>und</em> den Ausnahmen. Ein ausgeblendeter Button ist Komfort, keine Sicherheit.</li>
+    <li>Ausnahmen gelten nur für Ihr Restaurant; eine Abteilung oder Berechtigung eines anderen Restaurants wird abgewiesen.</li>
+    <li>Der Rechnungsleser hat ein 20.000-Zeichen-Limit, benötigt die Berechtigung Lager verwalten, speichert den Text nie und ist gegen feindliche Eingaben auf Geschwindigkeit getestet.</li>
+    <li>Barrierefreiheit: die neuen Bildschirme bestehen einen automatischen WCAG-2.1-AA-Scan (0 Verletzungen), sind per Tastatur bedienbar und respektieren den Dunkelmodus.</li>
+    <li>Release-Prüfungen: 330 Backend-Einzeltests, 59 Web-Tests und 7 End-to-End-Tests gegen eine echte Datenbank (Gewährung, Blockieren, Ablauf, Eskalation, Abteilungen, Rechnungsparsing).</li>
+  </ul>
+
+  <h2 id="faq">7. Fehlerbehebung</h2>
+  <table>
+    <tbody>
+      <tr><th>Problem</th><th>Lösung</th></tr>
+      <tr><td>Kein <strong>Zugriff</strong>-Button auf Personal-Zeilen</td><td>Sie brauchen beides: Benutzer verwalten und Rollen verwalten. Der Button ist auch auf Ihrer eigenen Zeile und beim Eigentümer verborgen.</td></tr>
+      <tr><td>„Sie können … nicht gewähren, weil Sie es nicht selbst besitzen"</td><td>Bitten Sie jemanden mit dieser Berechtigung (meist den Eigentümer), sie zu gewähren.</td></tr>
+      <tr><td>Rechnungsleser meldet „Rechnungsnummer nicht gefunden"</td><td>Sicherstellen, dass der eingefügte Text eine Zeile wie <code>Rechnungsnr.: 123</code> enthält; sonst von Hand eintippen.</td></tr>
+      <tr><td>USt-ID-Warnung</td><td>Die Prüfziffer stimmte nicht. Mit der Rechnung abgleichen; ein falsches Zeichen ist die übliche Ursache.</td></tr>
+      <tr><td>Server vom Handy nicht erreichbar</td><td>Handy und Server müssen im selben WLAN sein; die LAN-IP des Servers und Port <code>1995</code> verwenden.</td></tr>
+    </tbody>
+  </table>
+</main>
+</body>
+</html>

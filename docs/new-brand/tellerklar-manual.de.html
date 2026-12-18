@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<title>TellerKlar — Benutzerhandbuch</title>
+<style>
+  @page { size: A4; margin: 20mm 18mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Liberation Sans", Arial, sans-serif; color: #1a1a1a; font-size: 11pt; line-height: 1.5; }
+  h1 { font-size: 26pt; margin: 0 0 4pt; color: #0f172a; }
+  h2 { font-size: 15pt; margin: 22pt 0 6pt; padding-bottom: 3pt; border-bottom: 1.5pt solid #cbd5e1; color: #0f172a; page-break-after: avoid; }
+  h3 { font-size: 12pt; margin: 14pt 0 4pt; color: #1e293b; page-break-after: avoid; }
+  h4 { font-size: 10.5pt; margin: 10pt 0 3pt; color: #334155; page-break-after: avoid; }
+  p { margin: 6pt 0; }
+  ul, ol { margin: 6pt 0 6pt 0; padding-left: 20pt; }
+  li { margin: 3pt 0; }
+  code { font-family: "Liberation Mono", monospace; background: #f1f5f9; padding: 1pt 4pt; border-radius: 3px; font-size: 10pt; }
+  .lead { color: #475569; font-size: 12pt; }
+  .meta { color: #64748b; font-size: 10pt; margin-top: 2pt; }
+  .note { background: #f8fafc; border-left: 3pt solid #3b82f6; padding: 8pt 12pt; margin: 10pt 0; border-radius: 0 4px 4px 0; }
+  .warn { background: #fff7ed; border-left: 3pt solid #f97316; padding: 8pt 12pt; margin: 10pt 0; border-radius: 0 4px 4px 0; }
+  table { border-collapse: collapse; width: 100%; margin: 8pt 0; font-size: 10pt; }
+  th, td { border: 0.75pt solid #cbd5e1; padding: 5pt 8pt; text-align: left; vertical-align: top; }
+  th { background: #f1f5f9; }
+  .cover { page-break-after: always; padding-top: 40pt; }
+  .toc li { margin: 2pt 0; }
+  .toc { column-count: 1; }
+
+  figure { margin: 10pt 0 14pt; page-break-inside: avoid; }
+  figure img { width: 100%; max-width: 100%; border: 0.75pt solid #cbd5e1; border-radius: 4px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); display: block; }
+  figcaption { font-size: 9.5pt; color: #64748b; margin-top: 4pt; text-align: center; font-style: italic; }
+  .steps { background: #f8fafc; border: 0.75pt solid #e2e8f0; border-radius: 6px; padding: 10pt 14pt; margin: 10pt 0; }
+  .steps h4 { margin-top: 0; }
+  .fields th { width: 28%; }
+  section { page-break-before: always; }
+  section:first-of-type { page-break-before: avoid; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <h1>TellerKlar</h1>
+  <p class="lead">Benutzerhandbuch</p>
+  <p class="meta">Ein komplettes Restaurant-Managementsystem — Gastronomie-Kassensystem (POS), Küchenanzeige, Reservierungen, Kundenbindung sowie Lager &amp; Beschaffung — für ein einzelnes Restaurant oder eine Filiale.</p>
+  <p class="meta">Version 1.4.0 &middot; Zuletzt aktualisiert 19. August 2026</p>
+  <p class="meta">Basierend auf Nodedr OrderRestro (Nodedr Infotech Private Limited) — TellerKlar DE-Edition</p>
+
+  <h2 style="border:none">Inhalt</h2>
+  <ol class="toc">
+    <li>Erste Schritte &amp; Rollen</li>
+    <li>Anmelden</li>
+    <li>Dashboard</li>
+    <li>Speisekartenverwaltung</li>
+    <li>Tische &amp; Ebenen</li>
+    <li>Bestellungen aufnehmen (Kassensystem)</li>
+    <li>Küchenanzeige &amp; KOT</li>
+    <li>Kasse &amp; Abrechnung</li>
+    <li>Reservierungen &amp; Warteliste</li>
+    <li>QR-Tischbestellung</li>
+    <li>Kunden, Treuepunkte &amp; Geschenkkarten</li>
+    <li>Lager &amp; Beschaffung</li>
+    <li>Einstellungen — Personal, Rollen &amp; Audit-Log</li>
+  </ol>
+</div>
+
+<section>
+<h2>1. Erste Schritte &amp; Rollen</h2>
+<p>TellerKlar läuft als drei verbundene Teile — eine Webanwendung, die Ihr Personal im Browser oder auf dem Tablet nutzt, ein Backend, das jede Regel durchsetzt (Preise, Lagerbestand, Berechtigungen), und eine Datenbank, die alles speichert. Sie interagieren nur mit der Webanwendung; alles unten Beschriebene findet darin statt.</p>
+
+<p>Jede Aktion eines Mitarbeiters ist durch eine <strong>Rolle</strong> geregelt, und jede Rolle ist ein benanntes Bündel einzelner, umschaltbarer <strong>Berechtigungen</strong> (siehe Abschnitt&nbsp;13 für Anzeige und Anpassung). Die vorhandenen Rollen decken die typischen Jobs in einem Restaurant ab:</p>
+
+<table class="fields">
+  <tr><th>Rolle</th><th>Typischer Einsatz</th></tr>
+  <tr><td><strong>Eigentümer (Owner)</strong></td><td>Voller Zugriff auf alles — das Konto, das bei der Anmeldung erstellt wird. Meist eines pro Restaurant.</td></tr>
+  <tr><td><strong>Administrator</strong></td><td>Fast volles Zugriffsrecht für einen vertrauenswürdigen Manager, der auch Einstellungen benötigt.</td></tr>
+  <tr><td><strong>Restaurant-Manager</strong></td><td>Täglicher Servicebetrieb — Bestellungen, Tische, Reservierungen, Personalpläne, Berichte — ohne Finanz-/Einstellungs-Kontrolle.</td></tr>
+  <tr><td><strong>Kassierer</strong></td><td>Nimmt Zahlungen entgegen und schließt Rechnungen an der Kasse ab.</td></tr>
+  <tr><td><strong>Kellner</strong></td><td>Nimmt Bestellungen am Tisch auf, ändert den Tischstatus, serviert.</td></tr>
+  <tr><td><strong>Küchenpersonal</strong></td><td>Bedient die Küchenanzeige — Tickets annehmen, zubereiten und bereitstellen.</td></tr>
+  <tr><td><strong>Küchenchef</strong></td><td>Denselben küchenseitigen Zugriff wie Küchenpersonal, für die Person an der Pass.</td></tr>
+  <tr><td><strong>Barkeeper</strong></td><td>Küchenanzeigen-Zugriff eingeschränkt auf die Bar-Station.</td></tr>
+  <tr><td><strong>Lieferpersonal</strong></td><td>Sieht Bestellungen, die zur Lieferung bzw. zur Abholung zugewiesen sind.</td></tr>
+  <tr><td><strong>Buchhalter</strong></td><td>Lesezugriff auf Finanzberichte und Zahlungseinträge, keine Bearbeitung von Bestellungen/Speisekarte.</td></tr>
+  <tr><td><strong>Lagerverwalter</strong></td><td>Voller Zugriff auf Zutaten, Lieferanten, Bestellungen und Beschaffung — kein POS-/Einstellungs-Zugang nötig.</td></tr>
+</table>
+
+<p>Ein Mitarbeiter kann auch eine vollständig eigene Rolle haben, die von Grund auf gebaut wurde (Abschnitt&nbsp;13.2) — praktisch für eine Küchenanzeige ohne echte Login-Person, einen Einweiser oder eine Servierkraft, die nur die Reservierungs-Seite braucht.</p>
+
+<div class="note">Jeder Bildschirm und jede Schaltfläche in diesem Handbuch ist aus dem <strong>Eigentümer-Konto</strong> gezeigt, das die ganze App sieht. Ein Kellner- oder Küchen-Login sieht einen deutlich kleineren Teil der Seitenleiste — das ist gewollt, kein Fehler.</div>
+</section>
+
+<section>
+<h2>2. Anmelden</h2>
+<ol>
+  <li>Öffnen Sie die App unter der Adresse Ihres Restaurants (z.&nbsp;B. <code>http://ihr-server:1995</code> im lokalen Netzwerk oder die Domain, die Ihr Administrator eingerichtet hat).</li>
+  <li>Geben Sie <strong>E-Mail</strong> und <strong>Passwort</strong> ein, die Ihnen Eigentümer oder Administrator gegeben haben, und klicken Sie auf <strong>Anmelden</strong>.</li>
+  <li>Ein brandneues Restaurant besucht stattdessen <code>/signup</code> und legt das Eigentümer-Konto und die Organisation an — auf einer frischen Installation gibt es keine Demo-Daten.</li>
+</ol>
+
+<figure>
+  <img src="screenshots/login.png" alt="Anmelde-Bildschirm von TellerKlar" />
+  <figcaption>Der Anmelde-Bildschirm — E-Mail, Passwort und ein Link zur Erstellung eines neuen Restaurant-Kontos.</figcaption>
+</figure>
+
+<p>Personal direkt am Kassenterminal kann sich statt mit E-Mail und Passwort pro Schicht auch mit einer kurzen numerischen <strong>PIN</strong> anmelden, sobald Eigentümer/Administrator eine PIN unter Einstellungen &gt; Personal eingerichtet haben.</p>
+</section>
+
+<section>
+<h2>3. Dashboard</h2>
+<p>Das Dashboard ist der erste Bildschirm nach der Anmeldung — eine Echtzeit-Übersicht über den Verlauf der Schicht.</p>
+
+<figure>
+  <img src="screenshots/or-dashboard-final.png" alt="TellerKlar-Dashboard mit Live-Aktivität" />
+  <figcaption>Dashboard nach etwas Aktivität — Umsatz, Bestellungen, Tisch- und Küchenstatus aktualisieren sich live.</figcaption>
+</figure>
+
+<p>Was die einzelnen Teile zeigen:</p>
+<ul>
+  <li><strong>Umsatz heute / Bestellungen heute / Belegte Tische / Küchen-Warteschlange</strong> — vier Kacheln oben, automatisch aktualisiert (Tisch- und Küchenzahlen per Push; Umsatz/Bestellungen derzeit per kurzem Polling).</li>
+  <li><strong>Umsatz — letzte 14 Tage</strong> als Diagramm — ein schneller Trendlinien-Blick, um einen außergewöhnlich langsamen oder vollen Tag zu erkennen.</li>
+  <li><strong>Verschwendungskosten — letzte 14 Tage</strong> — kommt aus dem Schwund-Protokoll im Lager (Abschnitt&nbsp;12.5); zeigt „Kein Schwund erfasst", bis mindestens ein Eintrag existiert.</li>
+  <li><strong>Tische</strong> — eine Live-Zählung von Frei / Belegt / Reserviert / Reinigung, gespiegelt von der Tische-Seite.</li>
+  <li><strong>Küchen-Warteschlange</strong> — Live-Zählung der Tickets je KOT-Status (Neu / Angenommen / In Arbeit / Bereit).</li>
+  <li><strong>Neueste Transaktionen</strong> — die zuletzt bezahlten Bestellungen mit Schnell-Link zum erneuten Belegdruck.</li>
+</ul>
+</section>
+
+<section>
+<h2>4. Speisekartenverwaltung</h2>
+<p>Auf der Speisekarte-Seite bauen Sie das Angebot der Gäste auf — Kategorien, Artikel, Preise, Steuersätze, Küchenzuordnung und Zusatzoptionen (Modifier).</p>
+
+<figure>
+  <img src="screenshots/or-menu-management.png" alt="Speisekartenverwaltung mit Kategorien und Artikeltabelle" />
+  <figcaption>Speisekarte &gt; Artikel — Kategorienleiste links, vollständige Artikelliste mit Preis und Steuer rechts.</figcaption>
+</figure>
+
+<div class="steps">
+<h4>Wo klicken</h4>
+<ul>
+  <li><strong>Kategorie hinzufügen</strong> (oben in der Kategorienleiste) — erstellt einen neuen Reiter wie „Vorspeisen" oder „Getränke"; ein Kategorie-Chip filtert die Artikeltabelle, <strong>Alle Artikel</strong> zeigt alles.</li>
+  <li><strong>Artikel hinzufügen</strong> (oben rechts in der Artikelleiste) — öffnet den Dialog „Neuer Speisekartenartikel".</li>
+  <li>Die rechten Symbole jeder Zeile sind <strong>Combo-Komponenten</strong> (das Ebenen-Symbol — siehe unten) und ein <strong>Bearbeiten</strong>-Symbol für die Artikeldetails.</li>
+</ul>
+</div>
+
+<figure>
+  <img src="screenshots/or-menu-add-item-dialog.png" alt="Dialog für neuen Speisekartenartikel" />
+  <figcaption>Artikel hinzufügen — Name, Kategorie, Preis (steuerinklusive), Steuersatz, Küchenstation und Vegetarisch-Schalter.</figcaption>
+</figure>
+
+<p>Felder eines Speisekartenartikels:</p>
+<table class="fields">
+  <tr><th>Feld</th><th>Wirkung</th></tr>
+  <tr><td>Foto</td><td>Optionales Bild im POS-Produktraster und in der öffentlichen QR-Speisekarte.</td></tr>
+  <tr><td>Name / Kategorie</td><td>Bezeichnung und Anzeige unter dem zugehörigen Kategorie-Reiter.</td></tr>
+  <tr><td>Preis (inkl. Steuer)</td><td>Der eine Preis, den Gäste sehen — die Steuer wird an der Kasse <em>aus</em> diesem Betrag herausgerechnet, nie oben aufgeschlagen.</td></tr>
+  <tr><td>Steuersatz %</td><td>Steuerbetrag, der auf jeder Rechnung aus dem Inklusivpreis herausgerechnet wird.</td></tr>
+  <tr><td>Küchenstation</td><td>An welche KOT-/KDS-Station (z.&nbsp;B. Hauptküche, Bar) die Tickets dieses Artikels gedruckt werden.</td></tr>
+  <tr><td>Vegetarisch</td><td>Steuert die Veg-/Nicht-Veg-Kennzeichnung im POS-Raster und in der öffentlichen QR-Speisekarte.</td></tr>
+</table>
+
+<h3>4.1 Modifier-Gruppen (Artikel-Anpassung)</h3>
+<p>Eine Modifier-Gruppe (etwa „Krustenart" oder „Schärfegrad") ist ein Satz von Auswahlmöglichkeiten, der an einen Artikel angehängt wird. Jede Option kann eine eigene Preisanpassung tragen, eine Gruppe kann Mindest-/Höchstzahl der Auswahlen vorgeben und eine Option als Standard markieren. Hängt eine Modifier-Gruppe an einem Artikel, zeigt der POS sofort beim Antippen einen Auswahldialog (Abschnitt&nbsp;6.2).</p>
+
+<h3>4.2 Combo-Mahlzeiten</h3>
+<p>Jeder Artikel lässt sich in eine <strong>Combo</strong> verwandeln, indem man ihm Komponenten gibt — andere Speisekartenartikel, aus denen er besteht, jeweils mit eigener Menge. Die Combo verkauft weiterhin zu ihrem eigenen Festpreis; die Komponenten sind informationell und küchenseitig (sie erzeugen keine getrennten Rechnungspositionen).</p>
+
+<figure>
+  <img src="screenshots/or-menu-combo-builder.png" alt="Combo-Komponenten-Builder für Party Platter Combo" />
+  <figcaption>Combo-Komponenten — Klick auf das Ebenen-Symbol in einer Artikelzeile öffnet dies; Komponente und Menge hinzufügen, dann Combo speichern.</figcaption>
+</figure>
+
+<div class="steps">
+<h4>So baut man eine Combo</h4>
+<ol>
+  <li>Zuerst den Combo-Artikel selbst anlegen (z.&nbsp;B. „Party-Platte Combo") mit seinem Paketpreis.</li>
+  <li>Auf das <strong>Combo-Komponenten</strong>-Symbol (Ebenen) in dieser Zeile klicken.</li>
+  <li><strong>Komponente hinzufügen</strong>, einen Artikel aus der Liste wählen und die Menge setzen. Für jede Komponente wiederholen.</li>
+  <li><strong>Combo speichern</strong> klicken. Der Artikel verhält sich danach automatisch als Combo — kein separates Merkmal zu merken.</li>
+</ol>
+</div>
+</section>
+
+<section>
+<h2>5. Tische &amp; Ebenen</h2>
+<p>Die Tische-Seite ist Ihr Live-Saalplan — der aktuelle Status jedes Tisches plus Warteliste für Laufkundschaft.</p>
+
+<figure>
+  <img src="screenshots/or-tables-floor.png" alt="Tisch-Saalplan" />
+  <figcaption>Tische — jede Kachel ist nach Status farbcodiert; Antippen öffnet Statusmenü oder Aktionen.</figcaption>
+</figure>
+
+<p>Tischfarben: <strong>grün</strong> = frei, eine wärmere Farbe = belegt, eine weitere = reserviert, ein neutraler Ton für Reinigung/außer Betrieb — die Legende unter dem Plan zeigt an, was in Ihrem Thema gilt.</p>
+
+<div class="steps">
+<h4>Wo klicken</h4>
+<ul>
+  <li>Eine Tischkachel antippen, um das Statusmenü zu öffnen.</li>
+</ul>
+</div>
+
+<figure>
+  <img src="screenshots/or-tables-status-menu.png" alt="Tisch-Statusmenü mit QR-Code und Bestelloptionen" />
+  <figcaption>Tisch antippen öffnet: Status ändern (Frei/Belegt/Reserviert/Reinigung/Außer Betrieb), QR-Code anzeigen oder Neue Bestellung.</figcaption>
+</figure>
+
+<ul>
+  <li><strong>Status ändern</strong> — einen Status im Menü anklicken, um ihn direkt zu setzen (etwa Reinigung nach dem Verlassen der Gäste, oder Außer Betrieb für einen kaputten Stuhl).</li>
+  <li><strong>QR-Code anzeigen</strong> — siehe Abschnitt&nbsp;10.</li>
+  <li><strong>Neue Bestellung</strong> — springt direkt ins POS mit diesem Tisch vorausgewählt.</li>
+</ul>
+
+<h3>5.1 Warteliste</h3>
+<p>Die Warteliste rechts auf der Tische-Seite nimmt Laufkundschaft auf, die noch keinen Tisch hat.</p>
+
+<figure>
+  <img src="screenshots/or-tables-waitlist.png" alt="Warteliste mit wartender Gruppe" />
+  <figcaption>Warteliste — Name, Personenzahl und geschätzte Wartezeit; Zuweisen vergibt einen Tisch, Entfernen löscht den Eintrag.</figcaption>
+</figure>
+
+<div class="steps">
+<h4>Wo klicken</h4>
+<ol>
+  <li><strong>Zur Warteliste hinzufügen</strong> klicken, Name, Personenzahl, geschätzte Wartezeit (Minuten) und optional Telefonnummer eintragen, dann <strong>Hinzufügen</strong>.</li>
+  <li>Wird ein Tisch frei, <strong>Zuweisen</strong> neben dem Namen klicken — das vergibt einen Tisch und markiert ihn in einem Schritt als belegt.</li>
+  <li><strong>Entfernen</strong> löscht Einträge, die storniert wurden oder vor dem Zuweisen ging.</li>
+</ol>
+</div>
+
+<div class="note"><strong>Umfang-Hinweis:</strong> der Saalplan zeigt die Tische derzeit an festen Startpositionen — ein Drag-and-drop-Editor zum Umsortieren fehlt noch, obwohl es einen „Saalplan bearbeiten"-Button gibt.</div>
+</section>
+
+<section>
+<h2>6. Bestellungen aufnehmen (Kassensystem)</h2>
+<p>Auf dem POS-Bildschirm wird jede Bestellung — Gastraum oder Mitnehmen — tatsächlich gebaut und an die Küche gesendet.</p>
+
+<figure>
+  <img src="screenshots/or-pos-order.png" alt="POS-Bildschirm mit Produktraster und leerem Warenkorb" />
+  <figcaption>POS — Suche und Kategorie-Reiter links, Bestellart / Tischwahl und Warenkorb rechts.</figcaption>
+</figure>
+
+<div class="steps">
+<h4>Wo klicken — eine Bestellung starten</h4>
+<ol>
+  <li>Oben im rechten Panel <strong>Vor Ort</strong> oder <strong>Zum Mitnehmen</strong> wählen.</li>
+  <li>Für Vor Ort einen Tisch in <strong>Tisch wählen</strong> auswählen — erst dann wird der Warenkorb aktiv.</li>
+  <li>Über die Kategorie-Reiter (Alle / Vorspeisen / Hauptgerichte / Getränke …) oder das Suchfeld Artikel finden und durch Antippen der Kachel hinzufügen.</li>
+</ol>
+</div>
+
+<h3>6.1 Modifier am POS</h3>
+<p>Tippt man einen Artikel mit angehängter Modifier-Gruppe an, öffnet sich vor dem Hinzufügen ein Auswahldialog:</p>
+
+<figure>
+  <img src="screenshots/or-pos-modifier-picker.png" alt="Modifier-Auswahl für Pizza Margherita" />
+  <figcaption>Modifier-Auswahl — „1 auswählen" setzt die Min-/Max-Regel der Gruppe durch; Preisoptionen zeigen den Aufpreis.</figcaption>
+</figure>
+<p>Erforderliche Optionen wählen und auf <strong>In den Warenkorb</strong> klicken. Einfache Artikel ohne Modifier-Gruppe landen ohne Dialog direkt im Warenkorb.</p>
+
+<h3>6.2 Der Warenkorb</h3>
+<figure>
+  <img src="screenshots/or-pos-cart.png" alt="POS-Warenkorb mit zwei Positionen" />
+  <figcaption>Warenkorb — jede Zeile zeigt Modifier, Mengensteller und laufende Zwischensumme (steuerinklusive) unten.</figcaption>
+</figure>
+<p>Mit den <strong>−</strong>/<strong>+</strong>-Stellern die Menge ändern oder mit dem Papierkorb-Symbol die Zeile ganz entfernen. Danach <strong>An die Küche senden</strong> klicken — das erzeugt die Bestellung, stellt KOTs je Küchenstation bereit und führt ins Kassen-Panel (Abschnitt&nbsp;8). Dort muss nicht sofort kassiert werden: <strong>Zurück</strong> tippen, einen anderen Tisch bedienen und diese Rechnung später von hier oder der Tische-Seite abholen.</p>
+</section>
+
+<section>
+<h2>7. Küchenanzeige &amp; KOT</h2>
+<p>Jede an die Küche gesendete Bestellung wird zu einem oder mehreren KOTs (Kitchen Order Tickets), automatisch aufgeteilt nach Küchenstation (eine Pizza und ein Mojito auf derselben Bestellung erzeugen je ein Ticket für Hauptküche und Bar). Die Küchenanzeige zeigt alle offenen Tickets in Echtzeit.</p>
+
+<figure>
+  <img src="screenshots/or-kot-kds.png" alt="Küchenanzeigen-Board mit Neu-Spalte" />
+  <figcaption>Küchenanzeige — vier Spalten (Neu / Angenommen / In Arbeit / Bereit), jedes Ticket mit Artikeln, verstrichener Zeit und durchschnittlicher Bereitzeit je Station oben.</figcaption>
+</figure>
+
+<div class="steps">
+<h4>Wo klicken, je Ticket</h4>
+<ul>
+  <li><strong>Annehmen</strong> (in Neu), danach wechselt derselbe Button zu In Arbeit, dann Bereit — ein einfaches Weiter-Schalten durch den Statusfluss.</li>
+  <li><strong>Priorität markieren</strong> — legt einen hervorgehobenen Ring um das Ticket, dieselbe Optik wie die automatische 15-Minuten-Warnung, damit die Küche das Ticket vorgeziehen kann.</li>
+  <li><strong>Ticket erneut drucken</strong> — druckt dasselbe KOT erneut und erhöht den Zähler (praktisch bei Papierstau oder verlorenem Exemplar).</li>
+</ul>
+</div>
+
+<figure>
+  <img src="screenshots/or-kot-kds-accepted.png" alt="Küchenanzeige nach dem Annehmen eines Tickets" />
+  <figcaption>Nach Klick auf Annehmen wandert das Ticket in die Angenommen-Spalten; am markierten Ticket ist der Prioritätsring sichtbar.</figcaption>
+</figure>
+
+<p>Das Board aktualisiert sich auf jeder Küchenanzeige sofort, wenn irgendwo ein Ticket den Status wechselt — kein manuelles Aktualisieren nötig.</p>
+<div class="note"><strong>Umfang-Hinweis:</strong> die Spalten gruppieren nach Ticket-<em>Status</em>, nicht nach Küchen-<em>Station</em> — jedes Ticket zeigt seine Station an, aber bei mehreren Küchenanzeigen gibt es noch keine eigene Station-Ansicht.</div>
+</section>
+
+<section>
+<h2>8. Kasse &amp; Abrechnung</h2>
+<p>Sobald eine Bestellung an die Küche gesendet wurde, wird derselbe Bildschirm zum Kassen-Panel — jederzeit erreichbar über die Tische-Seite (Tisch antippen &gt; Neue Bestellung) oder direkt aus einer laufenden POS-Sitzung.</p>
+
+<figure>
+  <img src="screenshots/or-checkout-billing.png" alt="Kassen-Panel mit Kunden, Rabatt, Trinkgeld und Rechnungsaufteilung" />
+  <figcaption>Kasse — Kunde angehängt, ein Rabatt von 10&nbsp;% und ein Trinkgeld von 50&nbsp;€ angewendet, Rechnung auf drei Gäste aufgeteilt.</figcaption>
+</figure>
+
+<div class="steps">
+<h4>Wo klicken</h4>
+<ul>
+  <li><strong>Kunden anhängen</strong> — Name oder Telefonnummer tippen, um Bestandskunden zu suchen und den Treffer anzutippen, oder <strong>Neuer Kunde</strong>, um direkt an der Kasse einen anzulegen. Das verknüpft die Bestellung mit dem Profil für Treuepunkte und Bestellhistorie (Abschnitt&nbsp;11).</li>
+  <li><strong>Rabatt %</strong> — ein Prozentsatz, der von der Zwischensumme vor der Steuerneuberechnung abgezogen wird.</li>
+  <li><strong>Trinkgeld</strong> — kommt auf die rabattierte Zwischensumme oben auf; Trinkgeld wird nie besteuert.</li>
+  <li><strong>Geschenkkartencode</strong> — Code eingeben und <strong>Prüfen</strong> klicken, um ihn als Zahlungsquelle zu validieren und anzuwenden (Abschnitt&nbsp;11.2).</li>
+  <li><strong>Zahlungsart</strong> — Bar / Karte / UPI / Geldbörse.</li>
+  <li><strong>Aufteilen zwischen (Gäste)</strong> — ein reiner Anzeige-Rechner: Er zeigt den gleichen Anteil je Gast, damit die Kasse von jeder Person Bargeld einsammeln kann; es entsteht dennoch eine einzige bezahlte Bestellung mit einem Beleg, keine getrennten Gastraum-Rechnungen.</li>
+  <li><strong>Zahlung abschließen</strong> — schließt die Bestellung als BEZAHLT ab.</li>
+</ul>
+</div>
+
+<figure>
+  <img src="screenshots/or-checkout-complete.png" alt="Nach-Kasse-Bildschirm mit Belegdruck-Optionen" />
+  <figcaption>Nach der Zahlung: Beleg drucken (Browser-Druckdialog, funktioniert mit jedem Drucker oder „Als PDF speichern"), Druck via USB (direkter ESC/POS-Thermodrucker, Linux-Hosts) oder eine Neue Bestellung starten.</figcaption>
+</figure>
+
+<h3>8.1 Rückerstattungen und Zusammenführen von Bestellungen</h3>
+<p>Aus der Detailansicht einer bezahlten Bestellung lässt sich eine Rückerstattung bis zur Höhe des noch nicht erstatteten Betrags ausstellen — nie darüber hinaus —, optional als Guthaben-Auszahlung, die das Kunden-Wallet gutschreibt statt Bargeld. Zwei offene Vor-Ort-Bestellungen lassen sich zudem zusammenführen: deren Positionen und KOTs wandern zusammen, Zwischensumme und Steuer werden neu berechnet, die Quell-Bestellung wird storniert und ihr Tisch freigegeben.</p>
+</section>
+
+<section>
+<h2>9. Reservierungen &amp; Warteliste</h2>
+<p>Die Reservierungen-Seite listet jede anstehende Buchung über alle Ebenen hinweg.</p>
+
+<figure>
+  <img src="screenshots/or-reservations-list.png" alt="Leere Reservierungsliste" />
+  <figcaption>Reservierungen — leerer Zustand, bevor es Buchungen gibt.</figcaption>
+</figure>
+
+<div class="steps">
+<h4>Wo klicken</h4>
+<ol>
+  <li><strong>Neue Reservierung</strong> klicken.</li>
+  <li>Name, Telefon, Personenzahl, Datum &amp; Uhrzeit, optional einen konkreten Tisch und besondere Wünsche eintragen (z.&nbsp;B. „Fenstersitz, Geburtstag").</li>
+  <li><strong>Reservierung speichern</strong> klicken.</li>
+</ol>
+</div>
+
+<figure>
+  <img src="screenshots/or-reservations-new-dialog.png" alt="Dialog Neue Reservierung ausgefüllt" />
+  <figcaption>Neue Reservierung — die Tisch-Zuweisung ist optional; leer lassen, um es näher an der Buchungszeit zu entscheiden.</figcaption>
+</figure>
+
+<figure>
+  <img src="screenshots/or-reservations-list-filled.png" alt="Reservierungsliste mit einer Buchung" />
+  <figcaption>Eine gespeicherte Reservierung zeigt Gast, Personenzahl, zugewiesenen Tisch, Telefon, Datum/Uhrzeit und den aktuellen Status-Badge.</figcaption>
+</figure>
+
+<h3>9.1 Reservierungs-Statusfluss</h3>
+<p>Auf einen Status-Badge klicken, um die Reservierung durch ihren Lebenszyklus zu bewegen:</p>
+<figure>
+  <img src="screenshots/or-reservations-status-menu.png" alt="Reservierungs-Statusmenü" />
+  <figcaption>Statusmenü: Reserviert → Bestätigt → Angekommen → Abgeschlossen / Storniert / Nicht erschienen.</figcaption>
+</figure>
+<p>Eine Tisch-Zuweisung bei Erstellung markiert diesen Tisch als reserviert; der Wechsel zu „Angekommen" belegt den Tisch; jeder Endstatus (Abgeschlossen, Storniert, Nicht erschienen) gibt den Tisch automatisch wieder frei — die Tische-Seite muss nicht separat aktualisiert werden.</p>
+
+<div class="note">Ein Feld für eine angefragte Anzahlung existiert am Reservierungs-Datensatz, eine Zahlungsannahme dafür gibt es aber noch nicht — es derzeit als Notizfeld behandeln, nicht als echte Lastschrift.</div>
+</section>
+
+<section>
+<h2>10. QR-Tischbestellung</h2>
+<p>Jeder Tisch kann seinen eigenen QR-Code haben, erzeugt aus dem Statusmenü auf der Tische-Seite (Abschnitt&nbsp;5).</p>
+
+<figure>
+  <img src="screenshots/or-tables-qr-code-dialog.png" alt="Für einen Tisch erzeugter QR-Code" />
+  <figcaption>QR-Code anzeigen &gt; QR-Code erzeugen — liefert einen druckbaren Link und einen Drucken-Button für Tischaufsteller.</figcaption>
+</figure>
+
+<div class="steps">
+<h4>Wo klicken</h4>
+<ol>
+  <li>An einem Tisch das Statusmenü öffnen und <strong>QR-Code anzeigen</strong> klicken.</li>
+  <li>Falls keiner existiert: <strong>QR-Code erzeugen</strong> klicken.</li>
+  <li><strong>Drucken</strong> für einen Tischaufsteller klicken, oder <strong>Neuen Code erzeugen</strong>, um den alten ungültig zu machen und einen frischen Link auszustellen (sinnvoll, wenn ein Aufsteller verloren ging oder der Code über den Tisch hinaus weitergegeben wurde).</li>
+</ol>
+</div>
+
+<p>Das Scannen des Codes (oder das Öffnen des gedruckten Links) bringt den Gast zu einer öffentlichen, nicht authentifizierten Speisekartenansicht, die auf diesen Tisch beschränkt ist — ohne Login:</p>
+
+<figure>
+  <img src="screenshots/or-qr-table-menu.png" alt="Öffentliche QR-Speisekarte eines Tisches" style="max-width:60%; margin:0 auto; display:block;" />
+  <figcaption>Die öffentliche Tisch-Speisekarte — Kategorien, Artikel, Preise und die Veg-/Nicht-Veg-Kennzeichnung, nur lesend.</figcaption>
+</figure>
+
+<div class="warn"><strong>Umfang-Hinweis:</strong> dies ist derzeit eine <em>nur lesbare</em> Speisekarte — ein Gast kann sie am Handy ansehen, aber von diesem Bildschirm aus noch keine Bestellung aufgeben, Artikel anpassen, das Personal rufen oder die Rechnung anfordern. Vollständige QR-Selbstbestellung ist geplant, aber noch nicht gebaut; das Personal nimmt die Bestellung weiterhin über den POS auf.</div>
+</section>
+
+<section>
+<h2>11. Kunden, Treuepunkte &amp; Geschenkkarten</h2>
+<p>Die Kunden-Seite ist Ihr CRM — alle Kontaktdaten, Treuepunkte, Geschenkkarten und die Bestellhistorie eines Gasts an einem Ort.</p>
+
+<figure>
+  <img src="screenshots/or-customers-list.png" alt="Leere Kundenliste" />
+  <figcaption>Kunden — leerer Zustand, mit Suche und „Neuer Kunde".</figcaption>
+</figure>
+
+<div class="steps">
+<h4>Wo klicken</h4>
+<ol>
+  <li><strong>Neuer Kunde</strong> klicken, Name, Telefon und E-Mail eintragen, dann <strong>Kunde hinzufügen</strong>.</li>
+  <li>Alternativ einen Kunden direkt an der Kasse anhängen (Abschnitt&nbsp;8) — dort bietet das Tippen eines neuen Namens ebenfalls einen <strong>Neuer Kunde</strong>-Shortcut.</li>
+</ol>
+</div>
+
+<figure>
+  <img src="screenshots/or-customers-new-dialog.png" alt="Dialog Neuer Kunde" />
+  <figcaption>Neuer Kunde — Name, Telefon und E-Mail genügen für den Start (Adresse, Geburtstag, Jahrestag und Allergie-Notizen kommen später ins Profil).</figcaption>
+</figure>
+
+<p>In eine Kundenzeile klicken, um das Profil zu öffnen:</p>
+<figure>
+  <img src="screenshots/or-customer-profile.png" alt="Kundenprofil mit Treuepunkten und Bestellhistorie" />
+  <figcaption>Kundenprofil — Treuepunkte, Guthaben, Anzahl Geschenkkarten und vollständige Bestellhistorie.</figcaption>
+</figure>
+
+<h3>11.1 Treuepunkte</h3>
+<p>Standardmäßig verdient ein Kunde 1 Punkt je 100&nbsp;€ Netto-Umsatz (ohne Trinkgeld, abgerundet), und 1 Punkt löst 1&nbsp;€ Nachlass auf eine spätere Rechnung ein — je Restaurant konfigurierbar unter Einstellungen &gt; Allgemein (Abschnitt&nbsp;13). Die Einlösung ist sowohl am tatsächlichen Punktekonto als auch an der Rechnungssumme begrenzt, eine Rechnung kann also nie negativ werden. Punkte verbuchen sich automatisch, sobald eine Bestellung mit verknüpftem Kunden bezahlt wird — nichts zu klicken.</p>
+
+<h3>11.2 Geschenkkarten</h3>
+<p>Eine Geschenkkarte ist ein Zufallscode mit eigenem Guthaben, der an der Kasse als Zahlungsquelle ausgegeben wird; belastet wird dabei höchstens das noch offene Rechnungsrestguthaben und nie mehr als das Kartenguthaben.</p>
+<figure>
+  <img src="screenshots/or-customer-profile-giftcard.png" alt="Kundenprofil mit ausgestellter Geschenkkarte" />
+  <figcaption>Sobald eine Geschenkkarte für einen Kunden existiert, erscheint sie hier mit Code, Guthaben und Ausstellungsdatum.</figcaption>
+</figure>
+<figure>
+  <img src="screenshots/or-pos-giftcard-redeem.png" alt="Einlösen einer Geschenkkarte an der Kasse" />
+  <figcaption>An der Kasse: Code in „Geschenkkartencode" tippen und Prüfen klicken — eine gültige Karte wird mit dem offenen Betrag verrechnet.</figcaption>
+</figure>
+<div class="warn"><strong>Umfang-Hinweis:</strong> die Einlösung an der Kasse ist komplett gebaut und oben gezeigt, aber es gibt derzeit in der gesamten App keinen Button, um eine <em>neue</em> Geschenkkarte <em>auszustellen</em> — das Kundenprofil zeigt nur bereits vorhandene Karten. Eine Ausstellung erfordert heute einen direkten Backend-API-Aufruf (<code>POST /api/v1/gift-cards</code>); eine „Geschenkkarte ausstellen"-Aktion im UI müsste erst ergänzt werden, damit Personal dies ohne Entwicklerhilfe tun kann.</div>
+
+<h3>11.3 Store-Guthaben</h3>
+<p>Store-Guthaben ist das laufende Wallet-Guthaben eines Kunden, das derzeit nur als optionale Auszahlung bei einer Rückerstattung entsteht (Abschnitt&nbsp;8.1) — eine direkte „Guthaben aufladen"-Aktion fehlt ebenfalls, analog zur Geschenkkarten-Lücke oben.</p>
+</section>
+
+<section>
+<h2>12. Lager &amp; Beschaffung</h2>
+<p>Der Lagerbereich verfolgt Rohstoffe vom Einkauf bis zum Teller — Lieferanten, Bestellungen, Wareneingang, Lagerniveaus, Rezeptkalkulation und Schwund. Er hat fünf Reiter.</p>
+
+<figure>
+  <img src="screenshots/or-inventory-overview.png" alt="Lager-Reiternavigation, leere Zutatenliste" />
+  <figcaption>Die fünf Reiter des Lagers: Zutaten, Lieferanten, Bestellungen, Beschaffung, Schwund.</figcaption>
+</figure>
+
+<h3>12.1 Lieferanten</h3>
+<div class="steps">
+<h4>Wo klicken</h4>
+<ol>
+  <li>Den Reiter <strong>Lieferanten</strong> öffnen, <strong>Neuer Lieferant</strong> klicken.</li>
+  <li>Firmenname, Ansprechpartner, Telefon und E-Mail eintragen, dann <strong>Lieferant hinzufügen</strong>.</li>
+</ol>
+</div>
+<figure>
+  <img src="screenshots/or-inventory-supplier-dialog.png" alt="Dialog Neuer Lieferant" />
+  <figcaption>Neuer Lieferant — Firmenname, Ansprechpartner, Telefon, E-Mail.</figcaption>
+</figure>
+<figure>
+  <img src="screenshots/or-inventory-suppliers-list.png" alt="Lieferantenliste mit einem Eintrag" />
+  <figcaption>Das Lieferantenverzeichnis — jeder Lieferant, von dem Sie kaufen, liegt hier an, bevor Sie eine Bestellung an ihn richten können.</figcaption>
+</figure>
+
+<h3>12.2 Zutaten</h3>
+<div class="steps">
+<h4>Wo klicken</h4>
+<ol>
+  <li>Im Reiter <strong>Zutaten</strong> <strong>Neue Zutat</strong> klicken.</li>
+  <li>Namen eintragen, eine Einheit (KG, Liter, Stück usw.) wählen und einen <strong>Bestellpunkt</strong> setzen — die Zutat zeigt ab Erreichen dieses Bestands einen „Niedriger Bestand"-Badge.</li>
+</ol>
+</div>
+<figure>
+  <img src="screenshots/or-inventory-ingredient-dialog.png" alt="Dialog Neue Zutat" />
+  <figcaption>Neue Zutat — Name, Einheit und Bestellpunkt.</figcaption>
+</figure>
+<figure>
+  <img src="screenshots/or-inventory-ingredients-list.png" alt="Zutatenliste mit niedrigem Bestand" />
+  <figcaption>Eine neu angelegte Zutat startet bei null Bestand und flaggt sofort „Niedriger Bestand", bis ein Wareneingang sie über den Bestellpunkt bringt.</figcaption>
+</figure>
+<p>Der <strong>Anpassen</strong>-Button jeder Zeile öffnet eine manuelle Lagerkorrektur (für Inventur-Differenzen, Beschädigungen, die keinen eigenen Schwundeintrag wert sind usw.) — jede Korrektur wird journalisiert, nie still überschrieben. Die durchschnittlichen Stückkosten werden bei jedem Wareneingang automatisch als gewichteter Durchschnitt neu berechnet.</p>
+
+<h3>12.3 Bestellungen</h3>
+<div class="steps">
+<h4>Wo klicken — eine Bestellung anlegen und empfangen</h4>
+<ol>
+  <li>Im Reiter <strong>Bestellungen</strong> <strong>Neue Bestellung</strong> klicken.</li>
+  <li>Einen <strong>Lieferanten</strong> wählen, dann je Zeile: eine Zutat, <strong>Menge</strong> und <strong>Kosten/Einheit</strong> erfassen und <strong>Artikel hinzufügen</strong> klicken (je Zeile wiederholen). Die laufende Summe aktualisiert sich laufend.</li>
+  <li><strong>Bestellung erstellen</strong> klicken — sie wird als <strong>ENTWURF</strong> angelegt.</li>
+  <li>Auf der Bestell-Detailseite <strong>Als gesendet markieren</strong> klicken, sobald die Bestellung wirklich beim Lieferanten eingegangen ist — das schaltet die Aktion <strong>Artikel empfangen</strong> frei.</li>
+  <li>Liefern die Waren, <strong>Artikel empfangen</strong> klicken, was tatsächlich ankam eintragen (Menge und Kosten dürfen von der Bestellung abweichen — die echten Zahlen erfassen), optional ein Ablaufdatum, und <strong>Wareneingang erfassen</strong> klicken.</li>
+</ol>
+</div>
+
+<figure>
+  <img src="screenshots/or-inventory-po-dialog.png" alt="Dialog Neue Bestellung mit einer Position" />
+  <figcaption>Neue Bestellung — Lieferant, dann je Zutat eine Zeile mit Menge und Kosten.</figcaption>
+</figure>
+<figure>
+  <img src="screenshots/or-inventory-po-detail.png" alt="Bestell-Detailseite, Status ENTWURF" />
+  <figcaption>Bestell-Detailseite — fortlaufende Bestellnummer, Positionen und aktueller Status-Badge.</figcaption>
+</figure>
+<figure>
+  <img src="screenshots/or-inventory-grn-dialog.png" alt="Dialog Wareneingang" />
+  <figcaption>Empfang gegen eine Bestellung — jede Zeile wird zu einem eigenen Posten mit Chargennummer und optionalem Ablaufdatum und unterstützt später FIFO-Kalkulation.</figcaption>
+</figure>
+<figure>
+  <img src="screenshots/or-inventory-po-received.png" alt="Bestellung nach dem Empfang" />
+  <figcaption>Nach dem Empfang aktualisiert sich die Empfangs-Spalte der Bestellung, und Lagerbestand sowie Durchschnittskosten der Zutat rechnen sich sofort neu.</figcaption>
+</figure>
+
+<p>Eine Bestellung läuft durch <strong>Entwurf → Gesendet → Teilweise empfangen → Empfangen</strong> (oder <strong>Storniert</strong>), mit fortlaufenden Nummern (PO-0001, PO-0002 …) für die Referenz mit Lieferanten.</p>
+
+<h3>12.4 Beschaffung — Bestellanforderungen, Angebote &amp; Lieferantenrechnungen</h3>
+<p>Über die einfache Bestellung hinaus bringt der Beschaffungs-Reiter drei tiefere Werkzeuge für größere Betriebe:</p>
+
+<figure>
+  <img src="screenshots/or-inventory-procurement.png" alt="Beschaffungs-Reiter mit drei leeren Sektionen" />
+  <figcaption>Beschaffung — Bestellanforderungen, Lieferantenangebote und Lieferantenrechnungen, jede Liste mit eigenem Neu…-Button.</figcaption>
+</figure>
+
+<h4>Bestellanforderungen</h4>
+<p>Jedes Personalmitglied kann „X wird knapp" melden, bevor ein Manager tatsächlich eine Bestellung auslöst — ein leichtgewichtiger Freigabeschritt für größere Küchen mit mehr als einem Einkäufer.</p>
+<figure>
+  <img src="screenshots/or-procurement-request-dialog.png" alt="Dialog Neue Bestellanforderung" />
+  <figcaption>Neue Anforderung — Zutat(en) und Menge wählen, Notiz ergänzen; sie wird als fortlaufende Anforderung (PR-0001 …) für einen Manager protokolliert.</figcaption>
+</figure>
+
+<h4>Lieferantenangebote</h4>
+<p>Hielt fest, was ein Lieferant für eine Zutat angeboten hat, um Preise von zwei oder drei Lieferanten nebeneinander zu vergleichen, bevor eine Bestellung rausgeht.</p>
+<figure>
+  <img src="screenshots/or-procurement-quotation-dialog.png" alt="Dialog Neues Lieferantenangebot" />
+  <figcaption>Neues Angebot — Lieferant, Zutat, Menge und Angebotseinheitspreis; gespeichert als QT-0001 usw.</figcaption>
+</figure>
+
+<h4>Lieferantenrechnungen &amp; Zahlungen</h4>
+<p>Verfolgt, was ein Lieferant tatsächlich abgerechnet hat — getrennt von der Bestellung selbst, da Rechnungen und Zahlungen oft der Lieferung nachhinken.</p>
+<div class="steps">
+<h4>Wo klicken</h4>
+<ol>
+  <li><strong>Neue Rechnung</strong> klicken, Lieferant wählen, Rechnungsnummer, Rechnungsdatum, Fälligkeitsdatum und Gesamtbetrag eintragen, dann <strong>Rechnung hinzufügen</strong>.</li>
+  <li>Die Rechnung erscheint als <strong>UNBEZAHLT</strong>. In ihrer Zeile jederzeit <strong>Zahlung erfassen</strong> klicken, sobald Geld fließt — Betrag (Teilzahlung ist zulässig und verringert nur das Restguthaben), Zahlungsart und optional eine Referenz eintragen, dann <strong>Zahlung erfassen</strong>.</li>
+</ol>
+</div>
+<figure>
+  <img src="screenshots/or-procurement-invoice-dialog.png" alt="Dialog Neue Lieferantenrechnung" />
+  <figcaption>Neue Lieferantenrechnung — Lieferant, Rechnungsnummer, Daten und Gesamtbetrag.</figcaption>
+</figure>
+<figure>
+  <img src="screenshots/or-procurement-payment-dialog.png" alt="Dialog Zahlung erfassen mit Restguthaben" />
+  <figcaption>Zahlung erfassen — zeigt genau, wie viel der Rechnung noch offen ist, bevor man einen Betrag einträgt.</figcaption>
+</figure>
+<figure>
+  <img src="screenshots/or-inventory-procurement-filled.png" alt="Beschaffungs-Reiter mit ausgefüllter Anforderung, Angebot und Rechnung" />
+  <figcaption>Alle drei Beschaffungslisten gefüllt — eine Bestellanforderung, ein Lieferantenangebot und eine Lieferantenrechnung samt Zahlstatus.</figcaption>
+</figure>
+
+<h3>12.5 Schwund</h3>
+<div class="steps">
+<h4>Wo klicken</h4>
+<ol>
+  <li>Im Reiter <strong>Schwund</strong> <strong>Schwund erfassen</strong> klicken.</li>
+  <li>Die Zutat wählen (ihr aktueller Lagerstand erscheint direkt in der Dropdown-Liste), die Menge eintragen, einen <strong>Grund</strong> wählen (Verdorben, Beschädigt, Abgelaufen usw.) und optional Notizen ergänzen.</li>
+  <li><strong>Schwund erfassen</strong> klicken.</li>
+</ol>
+</div>
+<figure>
+  <img src="screenshots/or-inventory-waste-dialog.png" alt="Dialog Schwund erfassen" />
+  <figcaption>Schwund erfassen — die Zutatenliste zeigt den aktuellen Bestand, damit man nicht versehentlich zu viel erfasst.</figcaption>
+</figure>
+<p>Schwund wird FIFO vom ältesten vorhandenen Posten abgezogen und zu dessen eigenen Kosten bewertet (nicht gemischt gemittelt), sodass die Verschwendungskosten-Figur im Dashboard (Abschnitt&nbsp;3) die tatsächlich gezahlten Kosten des Bestands widerspiegelt.</p>
+<figure>
+  <img src="screenshots/or-inventory-ingredients-final.png" alt="Zutatenliste nach einer Bestellung und einem Schwundeintrag" />
+  <figcaption>Der Kreislauf geschlossen: eine Zutat mit echtem Lagerbestand, Durchschnittskosten und Warenwert — aufgebaut aus Bestellung, Wareneingang und Schwundeintrag.</figcaption>
+</figure>
+
+<div class="note"><strong>Rezeptkalkulation:</strong> darüber hinaus kann ein Speisekartenartikel die verbrauchten Zutatenmengen deklarieren (ein „Rezept"). Verknüpft, bucht die Kasse automatisch die passende Menge je Zutat vom Lager ab (FIFO, zuvor aufgelöst über eine Combo-Ebene), und der Selbstkostenpreis des Artikels auf der Speisekarte aktualisiert sich live anhand der aktuellen Durchschnittskosten — nützlich für echtes Food-Cost-Tracking, wobei das Anlegen der Rezeptverknüpfung in den obigen Screenshots nicht erfasst ist.</div>
+</section>
+
+<section>
+<h2>13. Einstellungen — Personal, Rollen &amp; Audit-Log</h2>
+<p>Die Einstellungen haben vier Reiter: Allgemein, Personal, Rollen und Audit-Log.</p>
+
+<h3>13.1 Allgemein</h3>
+<figure>
+  <img src="screenshots/or-settings-general.png" alt="Reiter Allgemein der Einstellungen" />
+  <figcaption>Allgemein — Restaurantname/Währung/Zeitzone, Treueprogramm-Raten, Details dieser Filiale und Status des USB-Thermodruckers.</figcaption>
+</figure>
+<ul>
+  <li><strong>Restaurant</strong> — Name, offizieller Name, Währung, Zeitzone sowie Erwerb-/Einlösungsraten des Treueprogramms (Abschnitt&nbsp;11.1) — bearbeiten und <strong>Restaurant speichern</strong>.</li>
+  <li><strong>Diese Filiale</strong> — Filialname, Adresse, Telefon, USt-ID — <strong>Filiale speichern</strong>.</li>
+  <li><strong>USB-Thermodrucker</strong> — Status eines direkt angeschlossenen ESC/POS-Druckers an Linux-Hosts, mit <strong>Testdruck senden</strong>-Button. Wird keiner erkannt, sagt das Panel genau, was zu prüfen ist (<code>lsusb</code>, <code>/dev/usb/lp0</code>, die Docker-USB-Durchleitung).</li>
+</ul>
+
+<h3>13.2 Personal</h3>
+<figure>
+  <img src="screenshots/or-settings-staff.png" alt="Liste der Personal-Konten" />
+  <figcaption>Personal-Konten — Name, Kontakt, Rolle, zugewiesene Filiale(n) und ein Aktiv-/Inaktiv-Schalter je Zeile.</figcaption>
+</figure>
+<div class="steps">
+<h4>Wo klicken</h4>
+<ol>
+  <li><strong>Personal hinzufügen</strong> klicken.</li>
+  <li>Name, E-Mail, Telefon und ein Passwort eintragen, eine <strong>Rolle</strong> aus der vollen Liste wählen (Tabelle in Abschnitt&nbsp;1), die Filiale(n) anhaken, an denen die Person arbeitet, dann <strong>Personal hinzufügen</strong>.</li>
+</ol>
+</div>
+<figure>
+  <img src="screenshots/or-settings-staff-add-dialog.png" alt="Dialog Neues Personal-Konto mit Rollenliste" />
+  <figcaption>Neues Personal-Konto — jede vorhandene Rolle ist hier wählbar.</figcaption>
+</figure>
+<figure>
+  <img src="screenshots/or-settings-staff-list.png" alt="Personal-Liste mit zwei Konten" />
+  <figcaption>Der Schalter in der Aktiv-Spalte deaktiviert ein Login sofort, ohne das Konto oder seine Historie zu löschen.</figcaption>
+</figure>
+
+<h3>13.3 Rollen &amp; Berechtigungen</h3>
+<figure>
+  <img src="screenshots/or-settings-roles.png" alt="Tabelle Rollen und Berechtigungen" />
+  <figcaption>Jede vorhandene Rolle samt Berechtigungsanzahl — Rolle erstellen klicken, um eine eigene von Grund auf zu bauen.</figcaption>
+</figure>
+<p><strong>Rolle erstellen</strong> klicken, um etwas zu bauen, das die vorbereitete Liste nicht abdeckt — eine Küchenanzeige ohne echte Login-Person dahinter, einen Einweiser oder eine Servierkraft, die nur die Reservierungs-Seite braucht — mit exakt den Berechtigungen, einzeln umgeschaltet, nicht als Bündel, das man pauschal übernehmen muss.</p>
+
+<h3>13.4 Audit-Log</h3>
+<figure>
+  <img src="screenshots/or-settings-audit-log.png" alt="Audit-Log-Viewer" />
+  <figcaption>Audit-Log (nur Eigentümer) — eine filterbare Aufzeichnung jeder sensiblen Aktion im System, zur Nachvollziehbarkeit.</figcaption>
+</figure>
+</section>
+
+</body>
+</html>
