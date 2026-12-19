@@ -168,7 +168,7 @@ run('Bulk CSV import (e2e)', () => {
       const ex = (await manager.get(`${I}/templates/menu?example=1`)).text;
       const r = await send(manager, 'menu', 'preview', ex).expect(201);
       expect(r.body.summary.errors).toBe(0);
-      expect(r.body.summary.total).toBe(7);
+      expect(r.body.summary.total).toBe(8);
       const ing = (await manager.get(`${I}/templates/ingredients?example=1`))
         .text;
       const r2 = await send(manager, 'ingredients', 'preview', ing).expect(201);
