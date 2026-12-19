@@ -5,7 +5,6 @@ import { formatCurrency } from "@/lib/format";
 import { useStaffFormat } from "@/hooks/use-staff-format";
 import { useI18n } from "@/lib/i18n/context";
 import { useState } from "react";
-import { toast } from "@/lib/toast";
 import { Badge } from "@/components/ui/badge";
 import { ReasonDialog } from "@/components/orders/reason-dialog";
 import { PettyCashTab } from "@/components/accounting/petty-cash-tab";
