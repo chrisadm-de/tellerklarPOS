@@ -14,7 +14,7 @@ describe('shipped example files', () => {
     expect(v.errors).toEqual([]);
     expect(v.fatal).toBeUndefined();
     expect(v.unknownColumns).toEqual([]);
-    expect(v.rows).toHaveLength(7);
+    expect(v.rows).toHaveLength(8);
     const onDisk = readFileSync(
       join(__dirname, '../../../../../docs/examples/menu-items.csv'),
       'utf8',
