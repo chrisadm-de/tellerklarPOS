@@ -150,7 +150,7 @@ x-casaos:
     - arm64
   main: web
   author: Nodedr Infotech Private Limited
-  developer: Raktim94
+  developer: chrisadm-de
   category: Finance
   icon: https://cdn.jsdelivr.net/gh/chrisadm-de/tellerklarPOS@master/casaos/icon.png
   thumbnail: https://cdn.jsdelivr.net/gh/chrisadm-de/tellerklarPOS@master/casaos/thumbnail.png
