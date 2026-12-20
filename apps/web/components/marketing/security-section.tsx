@@ -71,10 +71,10 @@ export function SecuritySection() {
           </Link>
           <span className="text-sm text-muted-foreground">·</span>
           <Link
-            href="/docs/compliance-india"
+            href="/docs/compliance-eu"
             className="text-sm font-medium text-primary underline underline-offset-4"
           >
-            Read the India compliance notes
+            Read the EU compliance notes
           </Link>
         </Reveal>
       </div>

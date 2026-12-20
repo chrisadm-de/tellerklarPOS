@@ -12,7 +12,7 @@ export class DownloadsController {
   constructor(private readonly downloads: DownloadsService) {}
 
   // A public, honest counter — never pre-seeded, only ever incremented by
-  // a real click through /go/:channel below. See docs/COMPLIANCE-INDIA.md
+  // a real click through /go/:channel below. See docs/COMPLIANCE-EU.md
   // for why this deliberately avoids the "fake urgency / fabricated social
   // proof" dark pattern the CCPA's 2023 guidelines prohibit.
   @Get('stats')

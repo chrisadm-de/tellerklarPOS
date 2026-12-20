@@ -5,7 +5,7 @@ import { downloadHref } from "@/lib/downloads";
 
 export const metadata: Metadata = {
   title: "Documentation — TellerKlar",
-  description: "API & MCP, accessibility, and India compliance docs for a self-hosted TellerKlar instance.",
+  description: "API & MCP, accessibility, and EU compliance docs for a self-hosted TellerKlar instance.",
 };
 
 const docs = [
@@ -20,9 +20,9 @@ const docs = [
     description: "How TellerKlar is built to work with keyboards, screen readers, and reduced motion.",
   },
   {
-    href: "/docs/compliance-india",
-    title: "India compliance",
-    description: "GST, receipts, and data-residency notes for running TellerKlar in India.",
+    href: "/docs/compliance-eu",
+    title: "EU compliance",
+    description: "DSGVO, KassenSichV/TSE fiscalization, and GOBD notes for running TellerKlar in the EU.",
   },
 ];
 
