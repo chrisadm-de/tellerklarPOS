@@ -28,3 +28,8 @@ apps/backend/.xr-tmp-*/
 # als Artefakt qms-metrics gesichert, nicht von Hand gepflegt und nicht eingecheckt.
 docs-generated/
 .metrics/
+
+# ISO 9001: interner Readiness-Audit (Bericht, Gap-Analyse, Auditplan, CAPA-Plan,
+# Dokumentenregister). Betriebsinternes Material — nennt offene Befunde mit Datei-
+# und Zeilenangabe und gehört nicht in das öffentliche Repository.
+audit9001/
