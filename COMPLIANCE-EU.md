@@ -38,4 +38,4 @@ This document explains how TellerKlar is built with reference to EU and German l
 
 ## Questions
 
-For questions about this software's architecture or security posture, [open an issue on GitHub](https://github.com/Raktim94/nodedr-restaurant-pos/issues). For questions about your specific legal obligations (DSGVO roles, GOBD, KassenSichV), please consult a qualified lawyer or Steuerberater — this document cannot answer those for your individual situation.
+For questions about this software's architecture or security posture, [open an issue on GitHub](https://github.com/chrisadm-de/tellerklarPOS/issues). For questions about your specific legal obligations (DSGVO roles, GOBD, KassenSichV), please consult a qualified lawyer or Steuerberater — this document cannot answer those for your individual situation.
