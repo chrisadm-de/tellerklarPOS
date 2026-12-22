@@ -41,14 +41,13 @@ export function MarketingFooter() {
             </Link>
             <p className="mt-3 max-w-xs text-sm text-muted-foreground">
               Offline-first restaurant management, self-hosted on your own
-              server. A community fork of Nodedr
-              {" "}
+              server. A community fork of{" "}
               <a
                 href="https://github.com/Raktim94/nodedr-restaurant-pos"
                 rel="noopener noreferrer"
                 className="underline decoration-muted-foreground/40 hover:text-foreground"
               >
-                TellerKlar
+                Nodedr OrderRestro
               </a>
               .
             </p>

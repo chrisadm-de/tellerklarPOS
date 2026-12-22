@@ -533,6 +533,29 @@ schema drift; CI green on `5fffe98`.
   the staff-access tutorials. The stale `docs/new-brand/screenshots-en.tmp`
   symlink from the 1.53 screenshot retakes was removed.
 
+### 2026-12-22
+
+**Leftover upstream links in the EU compliance docs**
+
+- `COMPLIANCE-EU.md` — the "Questions" section still sent readers to the
+  upstream issue tracker (`Raktim94/nodedr-restaurant-pos/issues`); it now
+  points at this fork's tracker, matching the rest of the repoint work
+  (`232e011`, `ce37b59`). That URL was left behind when the doc replaced
+  `COMPLIANCE-INDIA.md` in `ce37b59`.
+- `apps/web/components/marketing/marketing-footer.tsx` — a rename artifact in
+  the footer prose read "A community fork of Nodedr **TellerKlar**": the link
+  text was swept to the fork name while the `href` stayed on upstream, so the
+  sentence linked "TellerKlar" to the upstream repository. The link text is restored to
+  "Nodedr OrderRestro" (upstream attribution, which is what that anchor means).
+  `tsc --noEmit` clean.
+
+Still pointing at upstream by design: `LICENSE`, `NOTICE`, `COPYRIGHT`,
+`COMMERCIAL-LICENSE.md`, `TRADEMARK_POLICY.md`; the provenance note in
+`docs/QMS-KOMPETENZ-UND-LIEFERANTEN.md` and the matching `S-13` supplier row;
+`apps/web/lib/fork.ts` `upstreamUrl` (attribution, not a source offer); and the
+`#209` reference in `docs/ALLERGEN-DECLARATIONS-PLAN.md`, which is upstream's
+issue number that happens to still resolve.
+
 ## Unchanged from upstream
 
 - `LICENSE` — the AGPL-3.0 text is byte-identical to the canonical version from
