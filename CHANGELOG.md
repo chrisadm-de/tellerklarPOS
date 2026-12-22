@@ -791,6 +791,42 @@ not queue a macOS job.
 `android` is left alone: it builds from `mobile/` alone (its own `package-lock`,
 no workspace references, `webDir: www`) and always runs.
 
+**Tax: the two write paths that bypassed the German VAT check**
+
+`assertTaxRateValid()` guarded `createItem`/`updateItem`, but two other paths
+wrote `taxRatePercent` straight to the database. An invalid rate was accepted
+there and only surfaced much later, at sale time, when fiskaltrust refuses the
+receipt — far from whoever caused it.
+
+- `apps/backend/src/modules/imports/menu-import.ts` — new
+  `validateMenuTaxRates(rows, taxRegime, country)`. `validateMenu` is pure and
+  has no branch, so the branch-aware pass sits beside it and reuses the shared
+  `allowedVatRates`/`isValidVatRate` helpers, which is what keeps CSV import from
+  drifting from the REST guard. Free-form regimes (`null` allowed set) pass
+  through; a blank cell stays `undefined` so an update leaves the old rate alone.
+- `apps/backend/src/modules/imports/imports.service.ts` — `run()` loads the
+  branch's `taxRegime`/`country` once and merges tax errors into the existing row
+  errors, so failing rows behave like a bad price or a missing category: preview
+  lists them with line and name, and commit refuses with the same
+  `UnprocessableEntityException` unless `skipInvalid` is set. That reuse is
+  deliberate — a new error channel would have made CSV import the only screen
+  whose invalid rows looked different.
+- `apps/backend/src/mcp/mcp-tools.builder.ts` — `create_menu_item_with_recipe`
+  dropped its hardcoded `taxRatePercent: 5`. **5 % is not a German rate at all**
+  (valid: 0, 5.5, 7, 10.7, 19), so every item it created in a DE branch was
+  guaranteed to fail fiscalisation. It now takes an optional `taxRatePercent`,
+  falls back to `TAX_REGIME_PRESETS[...].defaultRate`, and validates whatever it
+  resolves. On the upsert's update branch the rate is written only when the caller
+  sent one, so re-syncing a recipe cannot silently rewrite an existing item's tax.
+- Pinned by `imports-tax.spec.ts` and `mcp-menu-tax.spec.ts`: a 5 % row is
+  rejected for DE/EU_VAT with the valid-rate list, 7 % passes, ES_IVA uses
+  0/4/10/21, INDIA_GST stays free-form, and the MCP tool defaults to 7 % for DE
+  rather than 5 %.
+- Deliberately unchanged: the import's `taxRatePercent: r.taxRatePercent ?? 0`.
+  0 is a *valid* DE/ES rate, so it cannot break a receipt; defaulting blank cells
+  to the market rate instead would change what an existing file means, which is a
+  separate decision.
+
 ## Unchanged from upstream
 
 - `LICENSE` — the AGPL-3.0 text is byte-identical to the canonical version from

@@ -10,6 +10,9 @@ import {
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import {
   permissionSatisfied,
+  TAX_REGIME_PRESETS,
+  isValidVatRate,
+  allowedVatRates,
   type ReservationStatusDto,
   type SessionUser,
 } from '@tellerklar-restaurant/types';
@@ -1098,6 +1101,11 @@ export class McpToolsBuilder {
             },
             isVeg: { type: 'boolean' },
             spiceLevel: { type: 'string', enum: SPICE_LEVEL_VALUES },
+            taxRatePercent: {
+              type: 'number',
+              description:
+                "VAT rate percent for this dish in the branch's market (e.g. 7 for German dine-in food). Defaults to the branch tax regime's standard rate; an invalid rate for the market is rejected.",
+            },
           },
           required: ['branchId', 'categoryId', 'name', 'price'],
         },
@@ -1112,6 +1120,29 @@ export class McpToolsBuilder {
               `Invalid spiceLevel "${spiceLevel}". Must be one of: ${SPICE_LEVEL_VALUES.join(', ')}`,
             );
           }
+          // A menu item's rate must be fiscalisable for the branch's market;
+          // a hardcoded rate silently under-collects VAT on receipts later.
+          // menuService.createItem re-checks this as a backstop.
+          const branch = await this.prisma.branch.findUnique({
+            where: { id: branchId },
+            select: { taxRegime: true, country: true },
+          });
+          const requestedTaxRate = args.optionalNumber('taxRatePercent');
+          const taxRatePercent =
+            requestedTaxRate ??
+            (branch ? TAX_REGIME_PRESETS[branch.taxRegime].defaultRate : 0);
+          if (
+            branch &&
+            !isValidVatRate(branch.taxRegime, branch.country, taxRatePercent)
+          ) {
+            const valid =
+              allowedVatRates(branch.taxRegime, branch.country) ?? [];
+            throw new Error(
+              `Tax rate ${taxRatePercent}% is not a valid rate for this branch ` +
+                `(${branch.country}/${branch.taxRegime}). Valid rates: ` +
+                `${valid.join('%, ')}%.`,
+            );
+          }
           return json(
             await this.menu.createItem(branchId, {
               categoryId: args.string('categoryId'),
@@ -1119,7 +1150,7 @@ export class McpToolsBuilder {
               price: args.money('price'),
               description: args.optionalString('description'),
               imageUrl: args.optionalString('imageUrl'),
-              taxRatePercent: 0,
+              taxRatePercent,
               isVeg: args.optionalBoolean('isVeg') ?? true,
               isVegan: false,
               isJain: false,
@@ -1937,6 +1968,11 @@ export class McpToolsBuilder {
             category: { type: 'string' },
             price: { type: 'number' },
             isVeg: { type: 'boolean' },
+            taxRatePercent: {
+              type: 'number',
+              description:
+                "VAT rate percent for this dish in the branch's market (e.g. 7 for German dine-in food). Defaults to the branch tax regime's standard rate; an invalid rate for the market is rejected.",
+            },
             bomLines: {
               type: 'array',
               items: {
@@ -1961,6 +1997,28 @@ export class McpToolsBuilder {
           const categoryName = args.optionalString('category') || 'Specialties';
           const price = args.optionalMoney('price') ?? 120;
           const isVeg = (args.rawArg('isVeg') as boolean) ?? true;
+          // A menu item's rate must be fiscalisable for the branch's market;
+          // a hardcoded rate silently breaks receipts at fiskaltrust later.
+          const branch = await this.prisma.branch.findUnique({
+            where: { id: branchId },
+            select: { taxRegime: true, country: true },
+          });
+          const requestedTaxRate = args.optionalNumber('taxRatePercent');
+          const taxRatePercent =
+            requestedTaxRate ??
+            (branch ? TAX_REGIME_PRESETS[branch.taxRegime].defaultRate : 0);
+          if (
+            branch &&
+            !isValidVatRate(branch.taxRegime, branch.country, taxRatePercent)
+          ) {
+            const valid =
+              allowedVatRates(branch.taxRegime, branch.country) ?? [];
+            throw new Error(
+              `Tax rate ${taxRatePercent}% is not a valid rate for this branch ` +
+                `(${branch.country}/${branch.taxRegime}). Valid rates: ` +
+                `${valid.join('%, ')}%.`,
+            );
+          }
           const rawBomLines =
             (args.optionalArray('bomLines') as
               | {
@@ -2000,7 +2058,7 @@ export class McpToolsBuilder {
                     categoryId: category.id,
                     name,
                     price,
-                    taxRatePercent: 5,
+                    taxRatePercent,
                     isVeg,
                     isActive: true,
                     inventoryTracking: 'RECIPE',
@@ -2012,6 +2070,11 @@ export class McpToolsBuilder {
                   data: {
                     inventoryTracking: 'RECIPE',
                     stockIngredientId: null,
+                    // Only touch the rate when the caller asked for one, so a
+                    // recipe re-sync never rewrites an existing item's tax.
+                    ...(requestedTaxRate !== undefined
+                      ? { taxRatePercent }
+                      : {}),
                   },
                 });
               }

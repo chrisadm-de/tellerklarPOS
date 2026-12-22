@@ -8,6 +8,11 @@ import {
   parseTime,
 } from './fields';
 import type { ParsedCsv } from './csv';
+import {
+  allowedVatRates,
+  isValidVatRate,
+  type TaxRegime,
+} from '@tellerklar-restaurant/types';
 
 export const SPICE_LEVELS = [
   'NONE',
@@ -250,4 +255,46 @@ export function validateMenu(csv: ParsedCsv): ValidatedImport<MenuRow> {
     else rows.push(row);
   }
   return { rows, errors, unknownColumns: unknown };
+}
+
+/**
+ * Branch-aware second pass over parsed rows: a rate that is not fiscalisable
+ * for the branch's market must be caught here, not at sale time. validateMenu
+ * is pure and has no branch, so this runs in ImportsService after the branch's
+ * taxRegime/country are known. Uses the same shared helper as the menu guard
+ * (assertTaxRateValid), so CSV import cannot drift from the REST path.
+ *
+ * Rows that fail are dropped and reported like any other invalid field, which
+ * gives the import its existing behaviour: preview shows the row error, commit
+ * refuses until the file is fixed or the caller opts into skipping bad rows.
+ */
+export function validateMenuTaxRates(
+  rows: MenuRow[],
+  taxRegime: TaxRegime,
+  country: string | null | undefined,
+): { rows: MenuRow[]; errors: RowIssue[] } {
+  const allowed = allowedVatRates(taxRegime, country);
+  if (!allowed) return { rows, errors: [] }; // free-form market: nothing to check
+  const kept: MenuRow[] = [];
+  const errors: RowIssue[] = [];
+  for (const r of rows) {
+    // Blank cell: leave an existing item alone / default to 0 on create.
+    if (
+      r.taxRatePercent === undefined ||
+      isValidVatRate(taxRegime, country, r.taxRatePercent)
+    ) {
+      kept.push(r);
+      continue;
+    }
+    errors.push({
+      line: r.line,
+      name: r.name,
+      messages: [
+        `Tax rate ${r.taxRatePercent}% is not a valid rate for this branch ` +
+          `(${country ?? '?'}/${taxRegime}). Valid rates: ` +
+          `${allowed.join('%, ')}%.`,
+      ],
+    });
+  }
+  return { rows: kept, errors };
 }

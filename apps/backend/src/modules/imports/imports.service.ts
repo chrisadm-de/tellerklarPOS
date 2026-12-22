@@ -15,8 +15,10 @@ import {
 import {
   menuKey,
   validateMenu,
+  validateMenuTaxRates,
   type MenuRow,
   type RowIssue,
+  type ValidatedImport,
 } from './menu-import';
 import type { ImportKind } from './templates';
 
@@ -107,9 +109,35 @@ export class ImportsService {
       if (e instanceof CsvError) throw new BadRequestException(e.message);
       throw e;
     }
-    const validated =
+    let validated: ValidatedImport<MenuRow> | ValidatedImport<IngredientRow> =
       kind === 'menu' ? validateMenu(parsed) : validateIngredients(parsed);
     if (validated.fatal) throw new BadRequestException(validated.fatal);
+
+    // A menu rate must be fiscalisable for this branch's market, else the
+    // receipt only fails later at fiskaltrust. Only checkable once the branch
+    // (taxRegime/country) is known, so it happens here rather than in the
+    // branch-free validator. Rows that fail join the normal row errors.
+    if (kind === 'menu') {
+      const menuValidated = validated as ValidatedImport<MenuRow>;
+      const branch = await this.prisma.branch.findUnique({
+        where: { id: branchId },
+        select: { taxRegime: true, country: true },
+      });
+      if (branch) {
+        const tax = validateMenuTaxRates(
+          menuValidated.rows,
+          branch.taxRegime,
+          branch.country,
+        );
+        validated = {
+          ...menuValidated,
+          rows: tax.rows,
+          errors: [...menuValidated.errors, ...tax.errors].sort(
+            (a, b) => a.line - b.line,
+          ),
+        };
+      }
+    }
 
     if (!opts.commit) {
       return this.plan(
