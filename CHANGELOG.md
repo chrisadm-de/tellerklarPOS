@@ -761,6 +761,36 @@ is deliberately not part of this step.
   notes it carries are labelled as upstream's; rewriting that metadata is a
   separate change, not part of this bump.
 
+**CI: the iOS check no longer queues on every release tag**
+
+`v1.55.0` needed three runs to publish, and the mobile workflow failed both times
+for a reason that had nothing to do with the code. `android` got a runner within
+seconds; `ios-check` was cancelled after exactly 15 minutes with `runner_name:
+null` and zero steps — GitHub's queue limit for a job that never got a runner, not
+a workflow timeout (`mobile.yml` has neither `timeout-minutes` nor `concurrency`).
+The previous day the same job ran fine on `macos-latest`.
+
+The real problem is that it ran at all. A tag that touches no mobile code should
+not queue a macOS job.
+
+- `.github/workflows/mobile.yml` — new `changes` job computes the gate, because
+  **`paths:` under `on.push` is not evaluated for tag pushes** (GitHub evaluates
+  path filters only for branch pushes), so adding `paths:` there would have been
+  silently useless. `ios-check` now has `needs: changes` and
+  `if: needs.changes.outputs.mobile == 'true'`.
+- The baseline is the previous release tag via
+  `git describe --tags --abbrev=0 --match 'v[0-9]*' "$SHA^"`. `--tags` matters:
+  without it `git describe` only sees annotated tags, and `v1.53.0` is a
+  lightweight one. `describe` also only sees tags reachable from the commit, so
+  the upstream tags that are not ancestors of `master` cannot become the baseline.
+- No baseline (a first release) means **run** the check: not knowing is not the
+  same as knowing the app did not change.
+- Proven against this repository: `v1.55.0` → `mobile=false` (no `mobile/` change
+  since `v1.54.0`), `232e011d` → `mobile=true`, root commit → `mobile=true`.
+
+`android` is left alone: it builds from `mobile/` alone (its own `package-lock`,
+no workspace references, `webDir: www`) and always runs.
+
 ## Unchanged from upstream
 
 - `LICENSE` — the AGPL-3.0 text is byte-identical to the canonical version from
