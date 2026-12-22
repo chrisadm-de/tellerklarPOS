@@ -345,7 +345,10 @@ export function buildProcessData(receipt: ExportReceipt): string {
   );
   const fmt = (n: number) => n.toFixed(2);
   const payments = receipt.payItems
-    .map((p) => `${fmt(p.amount)}:${p.paymentType === 'Keine' ? 'Keine' : p.paymentType}`)
+    .map(
+      (p) =>
+        `${fmt(p.amount)}:${p.paymentType === 'Keine' ? 'Keine' : p.paymentType}`,
+    )
     .join('|');
   return `${receipt.bonTyp}^${sums.map(fmt).join('_')}^${payments}`;
 }
@@ -449,11 +452,14 @@ export function collectExport(
   closings: ExportClosing[],
 ): BuildOutput {
   const rows = new Map<string, string[]>();
-  const writer = new RowWriter((file, record) => {
-    const list = rows.get(file) ?? [];
-    list.push(record);
-    rows.set(file, list);
-  }, () => undefined);
+  const writer = new RowWriter(
+    (file, record) => {
+      const list = rows.get(file) ?? [];
+      list.push(record);
+      rows.set(file, list);
+    },
+    () => undefined,
+  );
   writeAll(writer, ctx, closings);
 
   const files = new Map<string, string>();
@@ -488,7 +494,9 @@ function writeAll(
       Z_NR: closing.zNr,
     };
 
-    const booked = closing.receipts.filter((r) => r.bonTyp !== 'AVBelegabbruch');
+    const booked = closing.receipts.filter(
+      (r) => r.bonTyp !== 'AVBelegabbruch',
+    );
     const tenders = (r: ExportReceipt) =>
       r.payItems.filter((p) => !p.kind || p.kind === 'payment');
     const allPayments = round2(
@@ -662,8 +670,13 @@ function writeAll(
     // disagree with the receipts it is derived from.
     const byType = new Map<ZahlartTyp, number>();
     for (const r of booked) {
-      for (const p of r.payItems.filter((x) => !x.kind || x.kind === 'payment')) {
-        byType.set(p.paymentType, round2((byType.get(p.paymentType) ?? 0) + p.amount));
+      for (const p of r.payItems.filter(
+        (x) => !x.kind || x.kind === 'payment',
+      )) {
+        byType.set(
+          p.paymentType,
+          round2((byType.get(p.paymentType) ?? 0) + p.amount),
+        );
       }
     }
     for (const [type, amount] of [...byType.entries()].sort(([a], [b]) =>
@@ -714,7 +727,9 @@ function writeAll(
 
       // The tenders of this receipt. Tip and change are excluded for the same
       // reason as in payment.csv: they are not payments of the bill.
-      for (const p of r.payItems.filter((x) => !x.kind || x.kind === 'payment')) {
+      for (const p of r.payItems.filter(
+        (x) => !x.kind || x.kind === 'payment',
+      )) {
         w.write('datapayment.csv', {
           ...bonKey,
           ZAHLART_TYP: p.paymentType,
@@ -803,7 +818,6 @@ function writeAll(
       }
     }
   }
-
 }
 
 /** A one-line summary for the caller's log, so an empty export is not silent. */

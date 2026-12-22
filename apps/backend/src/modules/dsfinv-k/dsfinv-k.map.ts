@@ -61,7 +61,10 @@ const lowByte = (caseValue: string): bigint => {
   }
 };
 
-const hasFlag = (caseValue: string | null | undefined, flag: bigint): boolean => {
+const hasFlag = (
+  caseValue: string | null | undefined,
+  flag: bigint,
+): boolean => {
   if (!caseValue) return false;
   try {
     return (BigInt(caseValue) & flag) === flag;
@@ -254,7 +257,10 @@ export function mapReceipt(
 
   const chargeItems = aborted
     ? []
-    : toChargeItems(parseChargeItems(row.chargeItems), opts.articleNumbers ?? new Map());
+    : toChargeItems(
+        parseChargeItems(row.chargeItems),
+        opts.articleNumbers ?? new Map<string, string | null>(),
+      );
   // An invoice never took money at the counter, so it has no tender rows.
   const payItems =
     aborted || bonTyp === 'AVRechnung'
@@ -294,8 +300,7 @@ export function mapReceipt(
     operatorName: order?.createdByName ?? null,
     totalGross: Number(row.totalAmount ?? 0),
     // Verzehr an Ort und Stelle. Table ordering is dine-in by definition.
-    inHouse:
-      order?.type === 'DINE_IN' || order?.type === 'QR_ORDER',
+    inHouse: order?.type === 'DINE_IN' || order?.type === 'QR_ORDER',
     chargeItems,
     payItems,
     abortReason: row.abortReason ?? undefined,

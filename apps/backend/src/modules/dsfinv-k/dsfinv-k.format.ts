@@ -49,7 +49,8 @@ export function formatDecimal(
   const scaled = Math.round(Math.abs(raw) * scale + Number.EPSILON);
   const sign = raw < 0 && scaled !== 0 ? '-' : '';
   const digits = String(scaled).padStart(decimals + 1, '0');
-  const whole = decimals === 0 ? digits : digits.slice(0, digits.length - decimals);
+  const whole =
+    decimals === 0 ? digits : digits.slice(0, digits.length - decimals);
   const frac = decimals === 0 ? '' : digits.slice(digits.length - decimals);
   // Digit grouping with dots, as the index.xml declares.
   const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.');

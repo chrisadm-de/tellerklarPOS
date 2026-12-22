@@ -9,7 +9,12 @@
  * Licence: AGPL-3.0-only (same as TellerKlar)
  */
 
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { zonedRange } from '../../common/time';
 import { BranchTimeService } from '../../common/services/branch-time.service';
@@ -19,7 +24,7 @@ import {
   type ExportContext,
   type ExportReceipt,
 } from './dsfinv-k.build';
-import { mapReceipt, type OrderRow, type ReceiptRow } from './dsfinv-k.map';
+import { mapReceipt, type OrderRow } from './dsfinv-k.map';
 import { DSFINV_FILES } from './dsfinv-k.schema';
 import { renderFileChunks } from './dsfinv-k.build';
 
@@ -115,7 +120,8 @@ export class DsfinvKService {
     }
     const register = registerId
       ? branch.cashRegisters.find((r) => r.id === registerId)
-      : branch.cashRegisters.find((r) => r.isDefault) ?? branch.cashRegisters[0];
+      : (branch.cashRegisters.find((r) => r.isDefault) ??
+        branch.cashRegisters[0]);
     if (!register) {
       throw new NotFoundException('Cash register not found in this branch');
     }
@@ -208,10 +214,7 @@ export class DsfinvKService {
           // before cash registers existed carry no id; they are attributed to
           // the default register so a migration does not silently lose them,
           // and the count is reported.
-          OR: [
-            { cashRegisterId: register.id },
-            { cashRegisterId: null },
-          ],
+          OR: [{ cashRegisterId: register.id }, { cashRegisterId: null }],
         },
         orderBy: [{ cbReceiptMoment: 'asc' }, { id: 'asc' }],
       });
@@ -251,16 +254,12 @@ export class DsfinvKService {
 
       const receipts: ExportReceipt[] = [];
       for (const row of rows) {
-        const mapped = mapReceipt(
-          row as unknown as ReceiptRow,
-          orderById.get(row.orderId),
-          {
-            timezone: tz,
-            registerSerial: register.serial,
-            articleNumbers,
-            original: refundOriginals.get(row.id) ?? null,
-          },
-        );
+        const mapped = mapReceipt(row, orderById.get(row.orderId), {
+          timezone: tz,
+          registerSerial: register.serial,
+          articleNumbers,
+          original: refundOriginals.get(row.id) ?? null,
+        });
         if (!mapped) {
           skippedPending += 1;
           continue;
@@ -296,7 +295,10 @@ export class DsfinvKService {
     return {
       context,
       closings: payloads,
-      skipped: { pending: skippedPending, legacyWithoutRegister: skippedLegacy },
+      skipped: {
+        pending: skippedPending,
+        legacyWithoutRegister: skippedLegacy,
+      },
     };
   }
 
@@ -421,8 +423,12 @@ export class DsfinvKService {
         where: { id: registerId },
         data: {
           ...(dto.name !== undefined ? { name: dto.name?.trim() || null } : {}),
-          ...(dto.brand !== undefined ? { brand: dto.brand?.trim() || null } : {}),
-          ...(dto.model !== undefined ? { model: dto.model?.trim() || null } : {}),
+          ...(dto.brand !== undefined
+            ? { brand: dto.brand?.trim() || null }
+            : {}),
+          ...(dto.model !== undefined
+            ? { model: dto.model?.trim() || null }
+            : {}),
           ...(dto.swBrand !== undefined
             ? { swBrand: dto.swBrand?.trim() || null }
             : {}),
@@ -452,7 +458,11 @@ export class DsfinvKService {
   ): Promise<{ deleted: true }> {
     const register = await this.prisma.cashRegister.findFirst({
       where: { id: registerId, branchId, branch: { restaurantId } },
-      select: { id: true, isDefault: true, _count: { select: { receipts: true } } },
+      select: {
+        id: true,
+        isDefault: true,
+        _count: { select: { receipts: true } },
+      },
     });
     if (!register) throw new NotFoundException('Cash register not found');
     if (register._count.receipts > 0) {
@@ -480,7 +490,9 @@ export class DsfinvKService {
   }
 
   /** The files of an export, each streamed in chunks as the ZIP is written. */
-  filesOf(plan: ExportPlan): Array<{ name: string; chunks: Generator<string> }> {
+  filesOf(
+    plan: ExportPlan,
+  ): Array<{ name: string; chunks: Generator<string> }> {
     return DSFINV_FILES.map((file) => ({
       name: file,
       chunks: renderFileChunks(plan.context, plan.closings, file, (w) =>
@@ -543,9 +555,15 @@ export class DsfinvKService {
    * different day. Resolving it here keeps that join out of the pure mapper.
    */
   private async refundOriginals(
-    rows: Array<{ id: string; documentType: string; originalReceiptId: string | null }>,
+    rows: Array<{
+      id: string;
+      documentType: string;
+      originalReceiptId: string | null;
+    }>,
     branchId: string,
-  ): Promise<Map<string, { bonId: string; moment: Date; zKasseId: string; zNr: number }>> {
+  ): Promise<
+    Map<string, { bonId: string; moment: Date; zKasseId: string; zNr: number }>
+  > {
     const wanted = rows
       .filter((r) => r.documentType === 'REFUND' && r.originalReceiptId)
       .map((r) => r.originalReceiptId as string);

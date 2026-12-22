@@ -68,8 +68,20 @@ function sale(over: Partial<ExportReceipt> = {}): ExportReceipt {
     totalGross: 21.4,
     inHouse: true,
     chargeItems: [
-      { quantity: 1, description: 'Schnitzel', amount: 10.7, vatRate: 7, position: 1 },
-      { quantity: 2, description: 'Bier', amount: 10.7, vatRate: 19, position: 2 },
+      {
+        quantity: 1,
+        description: 'Schnitzel',
+        amount: 10.7,
+        vatRate: 7,
+        position: 1,
+      },
+      {
+        quantity: 2,
+        description: 'Bier',
+        amount: 10.7,
+        vatRate: 19,
+        position: 2,
+      },
     ],
     payItems: [
       { description: 'BAR', amount: 21.4, paymentType: 'Bar', kind: 'payment' },
@@ -135,13 +147,13 @@ describe('DSFinV-K decimal formatting', () => {
 describe('DSFinV-K timestamps', () => {
   it('writes local time without a zone suffix, in the branch timezone', () => {
     // 10:00 UTC is 12:00 in Berlin in June (CEST).
-    expect(formatLocalDateTime(new Date('2026-06-01T10:00:00Z'), 'Europe/Berlin')).toBe(
-      '2026-06-01T12:00:00',
-    );
+    expect(
+      formatLocalDateTime(new Date('2026-06-01T10:00:00Z'), 'Europe/Berlin'),
+    ).toBe('2026-06-01T12:00:00');
     // ... and 11:00 in January (CET).
-    expect(formatLocalDateTime(new Date('2026-01-15T10:00:00Z'), 'Europe/Berlin')).toBe(
-      '2026-01-15T11:00:00',
-    );
+    expect(
+      formatLocalDateTime(new Date('2026-01-15T10:00:00Z'), 'Europe/Berlin'),
+    ).toBe('2026-01-15T11:00:00');
   });
 });
 
@@ -184,15 +196,29 @@ describe('DSFinV-K gross/net split', () => {
 
   it('groups the receipt into one bucket per VAT key, summing to the total', () => {
     const buckets = vatBuckets([
-      { quantity: 1, description: 'Essen', amount: 10.7, vatRate: 7, position: 1 },
-      { quantity: 1, description: 'Getränk', amount: 11.9, vatRate: 19, position: 2 },
+      {
+        quantity: 1,
+        description: 'Essen',
+        amount: 10.7,
+        vatRate: 7,
+        position: 1,
+      },
+      {
+        quantity: 1,
+        description: 'Getränk',
+        amount: 11.9,
+        vatRate: 19,
+        position: 2,
+      },
     ]);
     expect(buckets.map((b) => b.key)).toEqual([1, 2]);
     const gross = buckets.reduce((s, b) => s + b.gross, 0);
     expect(Number(gross.toFixed(2))).toBe(22.6);
     // Net + tax must reproduce the gross of each bucket.
     for (const b of buckets) {
-      expect(Number((b.net + b.tax).toFixed(2))).toBe(Number(b.gross.toFixed(2)));
+      expect(Number((b.net + b.tax).toFixed(2))).toBe(
+        Number(b.gross.toFixed(2)),
+      );
     }
   });
 });
@@ -208,8 +234,18 @@ describe('TSE process data', () => {
     const data = buildProcessData(
       sale({
         payItems: [
-          { description: 'BAR', amount: 10, paymentType: 'Bar', kind: 'payment' },
-          { description: 'KARTE', amount: 11.4, paymentType: 'ECKarte', kind: 'payment' },
+          {
+            description: 'BAR',
+            amount: 10,
+            paymentType: 'Bar',
+            kind: 'payment',
+          },
+          {
+            description: 'KARTE',
+            amount: 11.4,
+            paymentType: 'ECKarte',
+            kind: 'payment',
+          },
         ],
       }),
     );
@@ -278,7 +314,13 @@ describe('DSFinV-K export structure', () => {
     const header = parsed[0];
     const body = parsed.slice(1);
     const total = body.reduce(
-      (s, r) => s + Number(String(r[header.indexOf('BON_BRUTTO')]).replace(/\./g, '').replace(',', '.')),
+      (s, r) =>
+        s +
+        Number(
+          String(r[header.indexOf('BON_BRUTTO')])
+            .replace(/\./g, '')
+            .replace(',', '.'),
+        ),
       0,
     );
     expect(Number(total.toFixed(2))).toBe(21.4);
@@ -302,9 +344,28 @@ describe('DSFinV-K business cases', () => {
     const discounted = sale({
       totalGross: 20.4,
       chargeItems: [
-        { quantity: 1, description: 'Schnitzel', amount: 10.7, vatRate: 7, position: 1 },
-        { quantity: 1, description: 'Bier', amount: 10.7, vatRate: 19, position: 2 },
-        { quantity: 1, description: 'Discount', amount: -1, vatRate: 7, position: 3, kind: 'discount' },
+        {
+          quantity: 1,
+          description: 'Schnitzel',
+          amount: 10.7,
+          vatRate: 7,
+          position: 1,
+        },
+        {
+          quantity: 1,
+          description: 'Bier',
+          amount: 10.7,
+          vatRate: 19,
+          position: 2,
+        },
+        {
+          quantity: 1,
+          description: 'Discount',
+          amount: -1,
+          vatRate: 7,
+          position: 3,
+          kind: 'discount',
+        },
       ],
     });
     const out = collectExport(ctx, [closing([discounted])]);
@@ -316,7 +377,9 @@ describe('DSFinV-K business cases', () => {
       gross: r[header.indexOf('Z_UMS_BRUTTO')],
     }));
     // businesscases.csv states 5 decimals (index.xml), not 2.
-    expect(cases.some((c) => c.typ === 'Rabatt' && c.gross === '-1,00000')).toBe(true);
+    expect(
+      cases.some((c) => c.typ === 'Rabatt' && c.gross === '-1,00000'),
+    ).toBe(true);
     // The 7% Umsatz row must not silently absorb the discount.
     const umsatz7 = cases.find((c) => c.typ === 'Umsatz' && c.key === '2');
     expect(umsatz7?.gross).toBe('10,70000');
@@ -326,7 +389,12 @@ describe('DSFinV-K business cases', () => {
     const tipped = sale({
       totalGross: 21.4,
       payItems: [
-        { description: 'BAR', amount: 23.4, paymentType: 'Bar', kind: 'payment' },
+        {
+          description: 'BAR',
+          amount: 23.4,
+          paymentType: 'Bar',
+          kind: 'payment',
+        },
         { description: 'Tip', amount: -2, paymentType: 'Keine', kind: 'tip' },
       ],
     });
@@ -347,7 +415,9 @@ describe('DSFinV-K business cases', () => {
     // The day's payment sum is the tender, not the tender minus the tip.
     const closingRows = rows(out.files.get('payment.csv') ?? '');
     const ch = closingRows[0];
-    const bar = closingRows.slice(1).find((r) => r[ch.indexOf('ZAHLART_TYP')] === 'Bar');
+    const bar = closingRows
+      .slice(1)
+      .find((r) => r[ch.indexOf('ZAHLART_TYP')] === 'Bar');
     expect(bar?.[ch.indexOf('Z_ZAHLART_BETRAG')]).toBe('23,40');
   });
 });
@@ -370,7 +440,9 @@ describe('DSFinV-K abandoned receipt', () => {
     const record = parsed[1];
     expect(record[header.indexOf('BON_TYP')]).toBe('AVBelegabbruch');
     expect(record[header.indexOf('UMS_BRUTTO')]).toBe('0,00');
-    expect(record[header.indexOf('BON_NOTIZ')]).toContain('Signatur fehlgeschlagen');
+    expect(record[header.indexOf('BON_NOTIZ')]).toContain(
+      'Signatur fehlgeschlagen',
+    );
   });
 
   it('invents neither positions nor VAT for it', () => {
@@ -382,17 +454,25 @@ describe('DSFinV-K abandoned receipt', () => {
 
 describe('DSFinV-K chunked rendering', () => {
   it('produces the same bytes streamed per closing as collected at once', () => {
-    const closings = [closing([sale()], 1), closing([sale({ bonId: 'r2' })], 2)];
+    const closings = [
+      closing([sale()], 1),
+      closing([sale({ bonId: 'r2' })], 2),
+    ];
     const collected = collectExport(ctx, closings);
 
     for (const table of DSFINV_TABLES) {
-      const streamed = [...renderFileChunks(ctx, closings, table.file)].join('');
+      const streamed = [...renderFileChunks(ctx, closings, table.file)].join(
+        '',
+      );
       expect(streamed).toBe(collected.files.get(table.file));
     }
   });
 
   it('keeps a closing block together, so Stamm_Abschluss is per day', () => {
-    const closings = [closing([sale()], 1), closing([sale({ bonId: 'r2' })], 2)];
+    const closings = [
+      closing([sale()], 1),
+      closing([sale({ bonId: 'r2' })], 2),
+    ];
     const chunks = [...renderFileChunks(ctx, closings, 'cashpointclosing.csv')];
     // header + one chunk per closing with rows
     expect(chunks).toHaveLength(3);

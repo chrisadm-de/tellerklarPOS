@@ -145,7 +145,8 @@ export class DsfinvKController {
         'from and to must be dates in YYYY-MM-DD format',
       );
     }
-    if (to < from) throw new BadRequestException('"to" cannot be before "from"');
+    if (to < from)
+      throw new BadRequestException('"to" cannot be before "from"');
     await this.branchAccess.assertAccess(user.restaurantId, branchId);
 
     const files = loadAssets();
@@ -182,7 +183,7 @@ export class DsfinvKController {
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader(
       'Content-Disposition',
-      `attachment; filename="${filename.replace(/[^\w.\-]/g, '_')}"`,
+      `attachment; filename="${filename.replace(/[^\w.-]/g, '_')}"`,
     );
 
     const archive = archiver('zip', { zlib: { level: 9 } });
@@ -217,7 +218,8 @@ export class DsfinvKController {
   @Get('registers')
   @ApiQuery({ name: 'branchId', required: true })
   @ApiOperation({
-    summary: 'Kassen (Z_KASSE_ID) dieser Filiale — Pflichtdaten für den DSFinV-K-Export',
+    summary:
+      'Kassen (Z_KASSE_ID) dieser Filiale — Pflichtdaten für den DSFinV-K-Export',
   })
   async registers(
     @CurrentUser() user: SessionUser,
@@ -265,7 +267,9 @@ export class DsfinvKController {
   @Auth('settings.manage')
   @Put('registers/:registerId')
   @ApiQuery({ name: 'branchId', required: true })
-  @ApiOperation({ summary: 'Kassen-Stammdaten bearbeiten (Seriennummer bleibt fest)' })
+  @ApiOperation({
+    summary: 'Kassen-Stammdaten bearbeiten (Seriennummer bleibt fest)',
+  })
   async updateRegister(
     @CurrentUser() user: SessionUser,
     @Query('branchId') branchId: string,
