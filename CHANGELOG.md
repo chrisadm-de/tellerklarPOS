@@ -556,6 +556,42 @@ Still pointing at upstream by design: `LICENSE`, `NOTICE`, `COPYRIGHT`,
 `#209` reference in `docs/ALLERGEN-DECLARATIONS-PLAN.md`, which is upstream's
 issue number that happens to still resolve.
 
+**DSFinV-K export (audit data export)**
+
+- New module `apps/backend/src/modules/dsfinv-k/`: `GET /api/v1/dsfinv-k/export?branchId=&from=&to=`
+  returns the ZIP the Betriebsprüfung asks for — the twenty CSV tables of the format plus
+  `index.xml` and the GDPdU DTD, taxonomy **2.4**. Requires `accounting.manage` and
+  `data.export`; every call writes a `dsfinv_k.exported` audit entry (actor, register,
+  period, closing count) *before* streaming, so an interrupted export is still logged.
+  Nothing is persisted server-side.
+- The format's rules are applied, not approximated: decimal comma with dot grouping,
+  UTF-8/semicolon/CRLF, all twenty files with headers even when empty, per-closing
+  aggregation, USt-Schlüssel from Anlage 2 (2024-12-05), a discount as its own
+  `GV_TYP = Rabatt` case, a tip as `TrinkgeldAN` and never as a payment row, and a
+  receipt whose signing was given up as `AVBelegabbruch` with the reason in `BON_NOTIZ`
+  instead of a silent gap.
+- New `CashRegister` model (`cash_registers`) plus CRUD at `/v1/dsfinv-k/registers`:
+  `Z_KASSE_ID` is the serial the register is registered under at the TSE and keys every
+  row of the export. The serial is immutable after creation and a register with fiscal
+  receipts cannot be deleted, so the audit trail keeps its attribution. `FtReceipt`
+  gains `cashRegisterId` (snapshotted at signing, `ON DELETE SET NULL`) and
+  `abortReason`; the fiskaltrust module now stamps the branch's default register on
+  sales, refunds, daily closings and B2B invoices, and clears the abort reason when a
+  FAILED receipt is requeued.
+- `branches.taxNumber`: `cashpointclosing.csv` carries STNR and USTID as two separate
+  mandatory fields and only the USt-IdNr. existed before.
+- One additive migration (`20261222120000_dsfinv_k_export`), proven with
+  `prisma migrate deploy` + an empty `migrate diff` against a throwaway Postgres.
+- `docs/dsfinv-k.md` documents the endpoint, the prerequisites (register, Steuernummer,
+  a closed business day), what each file contains and what stays open —
+  notably that the TSE export (`.tar`) still comes from the TSE provider via the
+  fiskaltrust portal, not from this software. `COMPLIANCE-EU.md`, `docs/DSGVO-TOMS.md` § 6,
+  `docs/fiskaltrust-de.md` and the `/docs/compliance-eu` page no longer call the export
+  "not yet implemented".
+- Tests: 29 new specs on the pure core (formatting, VAT keys, splits, business cases,
+  abandoned receipts, chunked rendering byte-identical to the collected export,
+  header/column alignment across all twenty files); backend suite 1020 passed.
+
 ## Unchanged from upstream
 
 - `LICENSE` — the AGPL-3.0 text is byte-identical to the canonical version from

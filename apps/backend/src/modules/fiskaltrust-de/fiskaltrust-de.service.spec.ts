@@ -226,6 +226,11 @@ describe('recordPaidOrder country gate', () => {
           branch,
         }),
       },
+      // The receipt is filed under the branch's default cash register
+      // (DSFinV-K Z_KASSE_ID), so the fake needs that lookup.
+      cashRegister: {
+        findFirst: async () => ({ id: 'reg-1' }),
+      },
       ftReceipt: {
         findFirst: async () => null,
         create: async (args: unknown) => {
@@ -240,6 +245,30 @@ describe('recordPaidOrder country gate', () => {
     const { tx, created } = txWith({ country: 'DE', taxRegime: 'EU_VAT' });
     await service().recordPaidOrder(tx as never, 'o1');
     expect(created).toHaveLength(1);
+  });
+
+  it('files the receipt under the branch cash register', async () => {
+    const { tx, created } = txWith({ country: 'DE', taxRegime: 'EU_VAT' });
+    await service().recordPaidOrder(tx as never, 'o1');
+    const data = (created[0] as { data: { cashRegisterId: string | null } })
+      .data;
+    expect(data.cashRegisterId).toBe('reg-1');
+  });
+
+  it('still writes the receipt when the branch has no register yet', async () => {
+    // KassenSichV signing must not depend on the export's master data; the
+    // export reports the unattributed row instead of blocking the sale.
+    const { tx, created } = txWith({ country: 'DE', taxRegime: 'EU_VAT' });
+    (
+      tx as unknown as { cashRegister: { findFirst: () => Promise<null> } }
+    ).cashRegister = {
+      findFirst: async () => null,
+    };
+    await service().recordPaidOrder(tx as never, 'o1');
+    expect(created).toHaveLength(1);
+    const data = (created[0] as { data: { cashRegisterId: string | null } })
+      .data;
+    expect(data.cashRegisterId).toBeNull();
   });
 
   it('writes nothing for a non-German branch even with EU_VAT', async () => {

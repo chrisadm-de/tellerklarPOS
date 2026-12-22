@@ -118,18 +118,21 @@ Betriebs-TOMs der Instanz (Template-Abschnitt, zum Ausfüllen):
 
 ## 6. DSFinV-K-Export konkret (Datenschutz-Sicht)
 
-Der DSFinV-K-Export (noch offen im Produkt, siehe CHANGELOG "Not yet done")
+Der DSFinV-K-Export (umgesetzt, siehe [`dsfinv-k.md`](./dsfinv-k.md))
 enthält **personenbezogene Daten nur in dem Maße, wie sie im
 Kassenbeleg stehen** (Kundennummer/Lieferadresse, soweit erfasst) und **TSE-Signaturdaten
 ohne Personenbezug**. Datenschutzrelevante Konsequenzen für die künftige
 Implementierung — als Vorsatz festgehalten:
 
-1. Export **per Endpunkt mit RBAC** (`instance-operator`-Level), nicht öffentlich.
-2. Export **streamed** (kein Server-Disk-Cache), Rate-Limit und Audit-Eintrag beim Abruf.
-3. Löschfrist für generierte Export-Artefakte: standardmäßig **kein Persistieren**;
-   sollte später ein Datei-Cache nötig sein, dann mit TTL ≤ 24 h und Verschlüsselung.
+1. Export **per Endpunkt mit RBAC** (`accounting.manage` **und** `data.export`),
+   nicht öffentlich — so umgesetzt in `dsfinv-k.controller.ts`.
+2. Export **streamed** (kein Server-Disk-Cache), Audit-Eintrag beim Abruf —
+   umgesetzt; ein Rate-Limit je Benutzer ist noch offen (der Endpunkt ist
+   ohnehin auf authentifizierte Buchhaltungsrollen beschränkt).
+3. Löschfrist für generierte Export-Artefakte: es wird **nichts persistiert**,
+   der ZIP entsteht im Antwort-Stream.
 4. Der Export ist **GOBD-konform zu protokollieren** (wer, wann, welche Periode) —
-   über `AuditLog` abgedeckt.
+   über `AuditLog` abgedeckt (`dsfinv_k.exported`, vor dem Streaming geschrieben).
 
 ## 7. Checkliste für den Betreiber (kopierfertig)
 

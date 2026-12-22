@@ -197,6 +197,27 @@ export class FiskaltrustDeService {
     return branchId ? this.ftCfg.resolve(branchId) : this.ftCfg.envResolved();
   }
 
+  /**
+   * The cash register a new receipt is filed under (DSFinV-K Z_KASSE_ID).
+   *
+   * Snapshotted on the row at creation, so re-pointing a branch's default
+   * register later does not re-assign history to a different Kasse. Returns
+   * null when the branch has no register yet: a receipt must still be signed
+   * (KassenSichV), and the DSFinV-K export reports the unattributed rows
+   * rather than guessing a register that may not be the one that printed it.
+   */
+  private async defaultRegisterId(
+    client: Pick<PrismaService, 'cashRegister'>,
+    branchId: string,
+  ): Promise<string | null> {
+    const register = await client.cashRegister.findFirst({
+      where: { branchId },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+      select: { id: true },
+    });
+    return register?.id ?? null;
+  }
+
   // ─── Health ────────────────────────────────────────────────────────────────
 
   /**
@@ -272,12 +293,14 @@ export class FiskaltrustDeService {
     if (existing) return;
 
     const { chargeItems, payItems } = this.buildItems(order);
+    const cashRegisterId = await this.defaultRegisterId(tx, order.branchId);
 
     await tx.ftReceipt.create({
       data: {
         orderId,
         orderNumber: order.orderNumber,
         branchId: order.branchId,
+        cashRegisterId,
         documentType: 'SALE',
         receiptCase: RECEIPT_CASE_POS,
         chargeItems: JSON.stringify(
@@ -497,11 +520,17 @@ export class FiskaltrustDeService {
       },
     ];
 
+    // The refund is filed under the register that will hand the money back,
+    // which is the branch's current one — not necessarily the register the
+    // original sale was signed on. references.csv links the two.
+    const refundRegisterId = await this.defaultRegisterId(tx, order.branchId);
+
     await tx.ftReceipt.create({
       data: {
         orderId,
         orderNumber: `REFUND-${order.orderNumber}`,
         branchId: order.branchId,
+        cashRegisterId: refundRegisterId,
         documentType: 'REFUND',
         // A full refund carries the receipt-level return flag; a partial one
         // relies on the item flags alone.
@@ -586,6 +615,11 @@ export class FiskaltrustDeService {
       },
     ];
 
+    const closingRegisterId = await this.defaultRegisterId(
+      this.prisma,
+      input.branchId,
+    );
+
     try {
       await this.prisma.ftReceipt.create({
         data: {
@@ -595,6 +629,7 @@ export class FiskaltrustDeService {
           orderId: reference,
           orderNumber: reference,
           branchId: input.branchId,
+          cashRegisterId: closingRegisterId,
           documentType: 'DAILY_CLOSING',
           receiptCase: RECEIPT_CASE_DAILY_CLOSING,
           chargeItems: JSON.stringify([]),
@@ -714,12 +749,18 @@ export class FiskaltrustDeService {
       },
     ];
 
+    const invoiceRegisterId = await this.defaultRegisterId(
+      tx,
+      invoice.branchId,
+    );
+
     await tx.ftReceipt.create({
       data: {
         orderId: invoice.id, // no single order; the document is the subject
         orderNumber: invoice.invoiceNumber,
         invoiceId: invoice.id,
         branchId: invoice.branchId,
+        cashRegisterId: invoiceRegisterId,
         documentType: 'SALE',
         receiptCase: RECEIPT_CASE_INVOICE_B2B,
         chargeItems: JSON.stringify(
@@ -997,6 +1038,12 @@ export class FiskaltrustDeService {
           status: 'FAILED',
           retryCount,
           lastError: message.slice(0, 1000),
+          // Why signing was given up. The money was taken and the TSE never
+          // signed, so the DSFinV-K export must be able to show this as an
+          // aborted receipt (AVBelegabbruch) instead of silently omitting a
+          // sale. The document stays SALE — re-typing it would let a retried
+          // checkout create a second fiscal row.
+          abortReason: `Signatur fehlgeschlagen nach ${retryCount} Versuchen: ${message.slice(0, 480)}`,
         },
       });
       this.logger.error(
@@ -1228,7 +1275,10 @@ export class FiskaltrustDeService {
   ): Promise<{ requeued: boolean; force?: boolean }> {
     const result = await this.prisma.ftReceipt.updateMany({
       where: { id: receiptId, status: 'FAILED' },
-      data: { status: 'PENDING', retryCount: 0 },
+      // Clearing abortReason matters as much as the status: the DSFinV-K
+      // export turns "FAILED plus a reason" into an AVBelegabbruch, and a
+      // receipt that is being retried is not abandoned.
+      data: { status: 'PENDING', retryCount: 0, abortReason: null },
     });
     if (result.count > 0) {
       this.logger.log(
@@ -1240,7 +1290,7 @@ export class FiskaltrustDeService {
     if (force) {
       const claimed = await this.prisma.ftReceipt.updateMany({
         where: { id: receiptId, status: 'SIGNING' },
-        data: { status: 'PENDING', retryCount: 0 },
+        data: { status: 'PENDING', retryCount: 0, abortReason: null },
       });
       if (claimed.count > 0) {
         this.logger.warn(

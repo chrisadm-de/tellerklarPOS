@@ -84,4 +84,7 @@ Alle 5 Minuten signiert `sendPending` ausstehende Belege. Weil Sandbox jetzt
 
 - [ ] Live-Test gegen die fiskaltrust-Sandbox mit einer echten CashBox
 - [ ] Tagesabschluss (…) und B2B-Rechnung (…) gegen die Sandbox verifizieren
-- [ ] DSFinV-K-Export prüfen, falls für die Betriebsprüfung gefordert
+- [x] DSFinV-K-Export: siehe [`dsfinv-k.md`](./dsfinv-k.md) — Achtung, der
+      TSE-Export (`.tar`) kommt weiterhin vom TSE-Anbieter über das
+      fiskaltrust.Portal, nicht aus dieser Software
+- [ ] DSFinV-K-Export gegen ein Prüfwerkzeug der Verwaltung verifizieren

@@ -143,6 +143,7 @@ model Branch {
   verifactuSettings VerifactuSettings?
   verifactuRecords  VerifactuRecord[]
   fiskaltrustDeSettings FiskaltrustDeSettings?
+  cashRegisters     CashRegister[]
 
   name      String
   address   String?
@@ -174,6 +175,11 @@ model Branch {
   taxMode   TaxMode   @default(INCLUSIVE)
   taxLabel  String?
   taxId     String?
+  // Steuernummer (not the USt-IdNr.). DSFinV-K's cashpointclosing.csv carries
+  // STNR and USTID as two separate mandatory fields; taxId above is the generic
+  // registration number and invoiceVatId the USt-IdNr., so without this column
+  // a German export could not fill the tax number the auditor cross-checks.
+  taxNumber String?
 
   ticketMode TicketMode @default(KDS)
   // Online order / table-booking handling: false = staff must accept each
@@ -2563,6 +2569,42 @@ model CashClosing {
   @@map("cash_closings")
 }
 
+// A cash register (Kasse) as DSFinV-K needs it: Z_KASSE_ID is the serial the
+// register is registered under at the TSE, and it keys every row of every
+// export table. A branch may run more than one (front till, bar till), so this
+// is a table and not a column on Branch.
+model CashRegister {
+  id       String @id @default(cuid())
+  branchId String
+  branch   Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  // Z_KASSE_ID — the register serial as registered at the TSE. Unique per
+  // branch: the same physical device cannot be two different Kassen.
+  serial String
+
+  name String? // free-text label for the UI ("Theke", "Bar")
+
+  // Stamm_Kassen columns. Empty values are written as the DSFinV-K placeholder
+  // rather than guessed, so an incomplete master data set is visible to the
+  // auditor instead of silently plausible.
+  brand      String?
+  model      String?
+  swBrand    String?
+  swVersion  String?
+  baseCurrency String @default("EUR")
+
+  // The register a receipt is filed under when the caller does not name one.
+  isDefault Boolean @default(false)
+
+  receipts FtReceipt[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([branchId, serial])
+  @@map("cash_registers")
+}
+
 // ---------------------------------------------------------------------------
 // Marketing (Phase 7)
 // ---------------------------------------------------------------------------
@@ -4316,11 +4358,26 @@ model FtReceipt {
   signatureCounter  String?
   transactionNumber String?
 
+  // Which cash register (Z_KASSE_ID) this receipt belongs to. Snapshotted at
+  // creation from the branch default so a later register swap does not
+  // re-assign history to a different Kasse in the DSFinV-K export.
+  cashRegisterId String?
+  cashRegister   CashRegister? @relation(fields: [cashRegisterId], references: [id], onDelete: SetNull)
+
   // Retry tracking — sendPending increments on failure and moves to FAILED at
   // MAX_RETRIES so a provider outage never silently drops a receipt.
   retryCount  Int       @default(0)
   lastError   String?
   submittedAt DateTime?
+
+  // Set when signing is given up (status FAILED). The row KEEPS documentType
+  // SALE on purpose: the idempotency lookup for a retried checkout searches
+  // SALE rows, so re-typing the row as its own document class would let a
+  // retry create a second fiscal record for the same order. The DSFinV-K
+  // export maps "SALE with an abortReason" to BON_TYP AVBelegabbruch, which is
+  // where the format wants it — a sale the till took money for that the TSE
+  // never signed must appear as an aborted receipt, not as a gap.
+  abortReason String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -4328,6 +4385,9 @@ model FtReceipt {
   @@index([branchId, status])
   @@index([orderId, createdAt])
   @@index([createdAt])
+  // DSFinV-K export reads one branch's receipts in a period, closing by
+  // closing: the cbReceiptMoment range scan must not sort the whole table.
+  @@index([branchId, documentType, cbReceiptMoment])
 }
 
 enum FtReceiptStatus {

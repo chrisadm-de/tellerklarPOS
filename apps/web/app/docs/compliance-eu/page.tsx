@@ -90,10 +90,9 @@ export default function ComplianceEuPage() {
           What TellerKlar does <em>not</em> provide out of the box: a built-in
           consent-capture flow, an automated in-app retention/deletion run
           (an operator API/SQL run is required — a template rule for stale
-          guest accounts is in <code>docs/DSGVO-TOMS.md</code> § 3.2), the
-          DSFinV-K audit export (planned; see the changelog), and an automated
-          breach-management workflow. These are organizational obligations the
-          deploying restaurant needs to put in place itself.
+          guest accounts is in <code>docs/DSGVO-TOMS.md</code> § 3.2), and an
+          automated breach-management workflow. These are organizational
+          obligations the deploying restaurant needs to put in place itself.
         </p>
       </DocSection>
 
@@ -114,11 +113,18 @@ export default function ComplianceEuPage() {
           exception in Art. 17(3)(b) applies. A double-entry accounting journal
           export (CSV/XLSX) can be handed to your Steuerberater. Decommissioned
           cash registers require TSE-Aussonderung (§ 146a(4) AO), an operator
-          duty. The DSFinV-K audit export is not yet implemented (see the
-          changelog); its privacy-safe design intent is recorded in{" "}
-          <code>docs/DSGVO-TOMS.md</code> § 6. B2B invoices support XRechnung
-          per EN 16931 (§ 14 UStG); sequential numbering and HSN/SAC specifics
-          for your registration should be confirmed with your Steuerberater.
+          duty. The DSFinV-K audit export is available at{" "}
+          <code>GET /api/v1/dsfinv-k/export</code>: a ZIP of the twenty CSV
+          tables plus <code>index.xml</code> and the GDPdU DTD (taxonomy 2.4),
+          streamed to the auditor without a stored artifact and audited on
+          every call. It needs a configured cash register (<code>Z_KASSE_ID</code>)
+          and a closed business day, because the format groups by
+          Kassenabschluss; the TSE&rsquo;s own export comes from the TSE provider
+          via the fiskaltrust portal, not from this software. Design notes:{" "}
+          <code>docs/DSGVO-TOMS.md</code> § 6 and <code>docs/dsfinv-k.md</code>.
+          B2B invoices support XRechnung per EN 16931 (§ 14 UStG); sequential
+          numbering and HSN/SAC specifics for your registration should be
+          confirmed with your Steuerberater.
         </p>
       </DocSection>
 
