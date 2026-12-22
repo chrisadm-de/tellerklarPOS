@@ -745,6 +745,22 @@ of registry access alone. `--tlog-upload=false` also means there is no public
 record of when a digest was signed; keyless cosign with Rekor would add that and
 is deliberately not part of this step.
 
+**Release 1.55.0 — the first release with a signed digest list**
+
+- `package.json`, `apps/backend/package.json`, `apps/web/package.json`,
+  `packages/types/package.json`, `package-lock.json` — 1.54.0 → 1.55.0. The
+  workspace carried 1.54.0; the tag `v1.55.0` and this number now agree, which
+  was the whole point of `7abd436`.
+- `mobile/` stays at 1.47.7 on purpose: a separate Capacitor app with its own
+  release line, built from the tag without reading this field.
+- `UPDATE_SIGNED_FROM` is `1.55.0`, so this is the release where the updater
+  starts requiring a signature. Every earlier release keeps the tag pull, so no
+  install is stranded on the way up.
+- Not bumped, deliberately: `casaos/docker-compose.yml` `x-casaos.version`
+  (still 1.47.8) and its release notes. CasaOS tracks `:edge` and the upstream
+  notes it carries are labelled as upstream's; rewriting that metadata is a
+  separate change, not part of this bump.
+
 ## Unchanged from upstream
 
 - `LICENSE` — the AGPL-3.0 text is byte-identical to the canonical version from
@@ -767,11 +783,11 @@ is deliberately not part of this step.
 - `logo.png` and `brand-lockup.png` were replaced in the fork-identity commit but
   were derivatives of the upstream assets. Superseded on 2026-12-10: the real
   TellerKlar mark was installed across every slot from the masters in `logo_de/`.
-- The only pushed tag, `v1.53.0`, points at the fork's HEAD even though the fork's
-  code is based on upstream 1.47.8. Upstream tags `v1.48.0`–`v1.52.0` exist in the
-  repository but are not ancestors of `master`, so the fork's version number says
-  more than its code contains. Images are still `:edge` and `:sha-*`; CasaOS and
-  the `.deb` installer should pin a real tag once that mismatch is resolved.
+- The fork's version number still says more than its code contains: `v1.54.0`
+  and `v1.55.0` sit on a tree based on upstream 1.47.8, while upstream tags
+  `v1.48.0`–`v1.52.0` exist in the repository but are not ancestors of `master`.
+  Images are published as `:edge`, `:sha-*` and — from 1.54.0 on — real version
+  tags, so `.deb` and CasaOS can pin a version; CasaOS still tracks `:edge`.
 - `README.md` still describes the upstream feature set: it carries 18
   references to GST/GSTIN/UPI against 4 to KassenSichV/fiskaltrust/XRechnung/
   DSFinV-K. The German fiscal work (KassenSichV, XRechnung, DSFinV-K) and the
