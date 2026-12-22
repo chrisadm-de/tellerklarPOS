@@ -87,6 +87,46 @@ of the product contains, this file says which files the fork modified and when.
   a fork-owned mark, as the trademark policy requires ("give a fork its own name
   and its own logo").
 
+### 2026-12-03
+
+**Accounting: cash movements, period closings, fiskaltrust daily closing**
+
+- New `CashMovement` model (`cash_movements`, migration
+  `20261203190000_cash_movements`), with `accounting.calc.ts` extended for it,
+  CRUD routes, a preview endpoint and the matching UI on the accounting page
+  (`apps/web/app/(dashboard)/accounting/page.tsx`, `use-accounting.ts`,
+  `packages/types/src/accounting.ts`). `445fde0` corrected the migration to the
+  mapped table names, `e74b639` cast the Prisma `Decimal` to a number in the
+  preview.
+- `PeriodClosing` (month/year) per branch (migration
+  `20261203220000_period_closings`): locking a period snapshots the P&L and cash
+  figures, and the lock freezes cash movements, till-paid expenses and day
+  closings inside the span.
+- Report schedules gained a `YEARLY` frequency that sends the previous calendar
+  year on 1 January (migration `20261203210000_report_frequency_yearly`).
+- `accounting.service.ts` `closeDay()` now queues a fiskaltrust daily-closing
+  receipt (`0x4445…0007`) in the pending queue; the existing five-minute worker
+  signs it, so there is no extra cron job and no synchronous POST in the closing
+  path. DE-gated and idempotent. The surrounding receipt hardening followed on
+  2026-12-06: the daily closing got its own `FtReceiptDocumentType` instead of
+  riding on SALE (`f541267`), idempotency was moved into the database
+  (`3ad4b18`) against the actual `FtReceipt` table name (`119c93d`), and
+  SIGNING-stranded receipts gained an operator requeue (`3ad4b18`).
+- `83705c6`, `5a98b5e` — schema repairs after merging the ported work: restored
+  closing braces, and physical index/foreign-key names canonicalised to the
+  `@@map` names (cash movements, period closings, FtReceipt, outgoing invoices).
+
+### 2026-12-04
+
+**ZVT card-terminal protocol documentation**
+
+- `docs/zvt/PA00P015_13.13_final.pdf`, `docs/zvt/PA00P016_04_en.pdf` — the
+  official ZVT protocol specifications added as reference material. Third-party
+  documents: no branding, content unchanged.
+- `docs/zvt/README.md` — integration note recording the command codes verified
+  against `PA00P015_13.13`, so a ZVT implementation can be written against
+  checked values instead of guesswork.
+
 ### 2026-12-05
 
 **Product renamed, images and install paths moved to this fork**
@@ -129,6 +169,45 @@ had to go: the trademark policy requires a fork to carry its own name.
   `install-animated.svg` carry the new name.
 
 - `mobile/capacitor.config.json` — `appName` only.
+
+**B2B invoices and XRechnung** (three stages, `0ad0b1d`, `36792e8`, `6de3b92`)
+
+- Stage 1 — data model and fiscal receipt: customer billing fields (company,
+  street/city/zip/country, USt-IdNr., invoice e-mail), `OutgoingInvoice` +
+  `OutgoingInvoiceLine` with an audit-stable buyer snapshot and per-branch
+  sequential numbering (`BRANCH-YYYY-####`), and `FtReceipt.invoiceId` linking
+  the document receipt (migration `20261205090000_outgoing_invoices`).
+  `recordInvoice()` writes the PENDING row inside the issuing transaction with
+  `RECEIPT_CASE_INVOICE_B2B` (`0x4445…000C`), charge items mirroring the invoice
+  lines and a single SEPA pay item so Σ charge === Σ pay holds; the existing
+  five-minute retry worker signs it. DE-gated. Endpoints under the new
+  `invoices.manage` permission (granted to MANAGER/ACCOUNTANT by default).
+- Stage 2 — XRechnung 3.0.2: `cii-writer.ts` emits UN/CEFACT CII (D16B) with
+  buyer snapshot, `BilledQuantity` (BT-129/130, unit HUR), VAT `CategoryCode`
+  (BT-151), per-rate breakdown (BT-116..122), totals (BT-106..115), SEPA
+  payment instructions (BG-16, UNTTDID 58), seller contact (BG-6), buyer
+  reference (BT-10) and business process (BT-23), every element ordered per the
+  D16B XSD sequences. `assertExportable()` refuses the export with actionable
+  messages when XRechnung-mandatory master data is missing (BT-10/BR-DE-15,
+  BT-43/R010, BT-34/R020) instead of emitting a rejected document. Branch gains
+  structured seller fields (migration `20261205103000_branch_invoice_fields`);
+  `GET /v1/invoices/:id/xrechnung` returns the CII document, and CI validates a
+  sample through KoSIT (`scripts/dev/validate-xrechnung-sample.mjs`).
+- Stage 3 — delivery and UI: `sendByEmail()` sends a German invoice e-mail via
+  the existing `EmailService` with `{invoiceNumber}_xrechnung.xml` attached,
+  audited as `invoice.emailed`; the accounting page gains an invoices tab
+  (issue form, list with status, mark paid, XRechnung download, e-mail dialog
+  pre-filled from the buyer's billing address).
+
+**German locale**
+
+- `apps/web/lib/i18n/dictionaries/de.json` (424 keys), `locales.ts`,
+  `context.tsx` — German registered as a UI language.
+- `apps/web/lib/i18n/staff/de.json` — the German staff catalog, 3,857 keys, and
+  four shared keys added to the other four catalogs. Followed by `d1d1f6d`,
+  which removed the remaining hardcoded settings/accounting literals (27
+  catalog keys across all five staff catalogs; the AGPL licence text now goes
+  through `t()`).
 
 Verified: 850 backend unit tests, 142 web tests, 21 mobile tests, `tsc --noEmit`
 in both apps, ESLint clean in both, and the full CI run on GitHub
@@ -592,6 +671,28 @@ issue number that happens to still resolve.
   abandoned receipts, chunked rendering byte-identical to the collected export,
   header/column alignment across all twenty files); backend suite 1020 passed.
 
+**This record itself, and the hero graphic**
+
+- `CHANGELOG.md` (`412eff3`) — 58 fork commits from 2026-12-10 to 2026-12-20 had
+  no dated notice at all, which is what AGPL-3.0 §5(a) asks for. Added as
+  nine dated entries. Two structural fixes in the same commit: the
+  "Images renamed to `tellerklar-*`" block had no date heading and sat under
+  `## Unchanged from upstream`, so it moved into the 2026-12-06 entry; and the
+  header claimed upstream keeps no changelog, which is wrong — upstream has
+  `docs/CHANGELOG-1.*.md`, and the note now explains why those 32 files stay
+  separate instead of being folded in.
+- `docs/assets/hero-animated.svg` (`99639fe`) — the hero still showed an Indian
+  bill (Rs 520.00, GST 5 %) while the rest of the fork is German/EUR. Now EUR
+  with 7 % MwSt., total EUR 66.34.
+- `.gitignore` (`99639fe`) — `audit9001/` ignored. The ISO 9001 readiness audit
+  (report, gap analysis, audit plan, CAPA plan, document register) names open
+  findings with file and line references, and this repository is public. The
+  files stay on disk, untracked; the same commit had briefly staged them and was
+  rewritten before it was pushed.
+- `docs/new-brand/screenshots` (`99639fe`) — the local render-time symlink to
+  `docs/screenshots` is committed so the manuals rebuild reproducibly; its
+  target is tracked.
+
 ## Unchanged from upstream
 
 - `LICENSE` — the AGPL-3.0 text is byte-identical to the canonical version from
@@ -603,8 +704,12 @@ issue number that happens to still resolve.
 
 ## Not yet done
 
-- DSFinV-K export (German audit data export).
-- Queue-start receipt and daily-closing receipt wiring.
+- Queue-start receipt (`0x4445…0003`) wiring: `RECEIPT_CASE_START` exists in
+  `fiskaltrust-de.constants.ts` but nothing sends it, so a queue has no start
+  record. The daily-closing half of this item is done — wired on 2026-12-03
+  (`de23abb`) and hardened on 2026-12-06. `RECEIPT_CASE_ZERO`,
+  `RECEIPT_CASE_STOP` and `RECEIPT_CASE_CANCEL` are declared as well; only
+  CANCEL is used today.
 - The fork publishes no Google Play, Microsoft Store or CasaOS app-store listing;
   the README says so instead of linking upstream's.
 - `logo.png` and `brand-lockup.png` were replaced in the fork-identity commit but
@@ -615,6 +720,8 @@ issue number that happens to still resolve.
   repository but are not ancestors of `master`, so the fork's version number says
   more than its code contains. Images are still `:edge` and `:sha-*`; CasaOS and
   the `.deb` installer should pin a real tag once that mismatch is resolved.
-- The German fiscal work (KassenSichV, XRechnung, DSFinV-K) and the de/fr/it/es/pt
-  catalogs are recorded in the dated entries above; `README.md` still describes
-  the upstream feature set.
+- `README.md` still describes the upstream feature set: it carries 18
+  references to GST/GSTIN/UPI against 4 to KassenSichV/fiskaltrust/XRechnung/
+  DSFinV-K. The German fiscal work (KassenSichV, XRechnung, DSFinV-K) and the
+  de/fr/it/es/pt catalogs are recorded in the dated entries above, but the front
+  page has not been rewritten to match.
