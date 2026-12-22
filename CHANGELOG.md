@@ -8,8 +8,14 @@ AGPL-3.0 §5(a) requires a modified version to carry prominent notices that
 files were changed, with the date of each change. That is what this file is.
 
 Upstream history is preserved unchanged in `git log`; the entries below are
-the fork's own commits. Upstream itself keeps no changelog, so the fork's
-record starts here.
+the fork's own commits, from the fork point onwards.
+
+Upstream does keep release notes, but only per version and only in
+`docs/CHANGELOG-1.<minor>.<patch>.md` (1.27.0 through 1.47.8 at the fork
+point). Those files describe the upstream *product*; they are not a record of
+what this fork changed, so they are deliberately not repeated here. The two
+records answer different questions: `docs/CHANGELOG-*` says what a 1.x version
+of the product contains, this file says which files the fork modified and when.
 
 ### 2026-11-27
 
@@ -178,13 +184,6 @@ Verified: backend 863 unit tests, `tsc --noEmit` and ESLint clean across
 passes; full migration chain applied against a throwaway Postgres 16 with no
 schema drift; CI green on `5fffe98`.
 
-## Unchanged from upstream
-
-- `LICENSE` — the AGPL-3.0 text is byte-identical to the canonical version from
-  gnu.org; only the upstream copyright header at the top is kept, as required.
-- `NOTICE`, `COPYRIGHT`, `COMMERCIAL-LICENSE.md`, `TRADEMARK_POLICY.md` —
-  upstream notices, kept unchanged.
-
 **Images renamed to `tellerklar-{backend,web,updater}`**
 
 - The published GHCR image names still carried the upstream mark even after the
@@ -202,6 +201,347 @@ schema drift; CI green on `5fffe98`.
   pull). The transitional `tellerklar-restaurant-pos-*` packages from the
   pre-rename phase remain pullable.
 
+### 2026-12-10
+
+**Payments: Stripe for the German market**
+
+- `apps/backend/src/payment-gateways/` — the hosted Stripe row was only seeded
+  for US/GB/ES, so a German restaurant saw Stripe Terminal but no hosted
+  Stripe. DE, AT and CH added, each with the availability source recorded on
+  the row, and catalog specs so a market cannot be lost or claimed silently.
+- `stripe-terminal.adapter.ts` — `allowed_payment_method_types` is now sent
+  with Terminal intents.
+- `stripe-terminal.adapter.ts`, `gateway-payments.service.ts`,
+  `apps/web/components/pos/online-payment.tsx` — optional
+  `simulateCardPresentment` for test-mode Terminal payments, exposed as
+  `POST /gateway-payments/:id/simulate-card`. A server-driven integration gets
+  no automatic presentment, so every test payment previously sat at
+  `requires_payment_method` and expired. LIVE is refused before any provider
+  call, in adapter and service, so a UI bug cannot reach a test helper with a
+  real bill.
+- `apps/web/components/pos/checkout-panel.tsx` — online payment is offered only
+  for the CARD method.
+
+**Kiosk**
+
+- `apps/web/app/kiosk/[token]/` — the kiosk was pinned to Spanish
+  (`fixedLocale="es"`), so a German-market guest saw Spanish first. Pinned to
+  `DEFAULT_LOCALE`, page/layout metadata and the per-token PWA manifest moved
+  from `Autopedido`/`lang="es"` to `Order here`/`lang="en"`; the language bar
+  stays. E2E (`kiosk_flow.py`, `csp-nonce.mjs`) asserts the English copy and
+  walks EN → ES → EN.
+- `apps/web/components/kiosk/kiosk-header.tsx` — German added to the kiosk
+  language allow-list (the catalog already carried all 71 keys), and the
+  language group wraps instead of overflowing a narrow header.
+
+**Brand assets**
+
+- `logo.png` → `tellerklar-logo.png`, `brand-lockup.png` →
+  `tellerklar-brand-lockup.png` in `apps/web/public` and the mobile assets, all
+  references updated (Logo component, `next.config.ts` localPatterns,
+  README/MSIX, mobile `index.html`/`pos.js`). Android `ic_launcher`/splash and
+  MSIX asset filenames stay as the frameworks mandate; the ZVT hardware PDFs in
+  `docs/zvt/` are third-party and untouched.
+- `apps/web/app/{icon,apple-icon,favicon}.png`, `apps/web/public/icons/`,
+  `mobile/android/app/src/main/res/` (6 icon densities, 22 splash screens),
+  `windows/msix/Assets/` — the real TellerKlar mark installed across every slot,
+  derived sizes rebuilt; `icon-512-maskable` is a true 512×512 within the 78 %
+  safe zone (it was 419×419 while the manifest declared 512×512). Source
+  masters kept in `logo_de/`.
+
+**Tax**
+
+- `packages/types/src/tax.ts`, `menu.service.ts`,
+  `apps/web/components/menu/{add,edit}-item-dialog.tsx` — German VAT rate helper
+  so the item dialogs offer 7 %/19 % and the service validates against it;
+  staff i18n keys for the VAT rate errors in all five catalogs.
+
+**Dependencies**
+
+- `pnpm-workspace.yaml` — `unzipper` overridden to `^0.12.4` (GHSA-2756-j7rr-9464,
+  Zip Slip via `exceljs@4.4.0`), `minimatch` lifted to `^11.0.10`
+  (GHSA-3924-r96c-gp9w); `pnpm audit --prod --audit-level moderate` exits 0.
+
+### 2026-12-11
+
+**Fiscalisation: fiskaltrust settings tab**
+
+- `apps/web/app/(dashboard)/settings/`, `apps/backend/src/modules/fiskaltrust-de/`,
+  `apps/backend/prisma/migrations/20261211110000_fiskaltrust_de_settings/`,
+  `docs/fiskaltrust-de.md` — fiskaltrust (KassenSichV) configurable from the UI:
+  CashBox ID, access token, BYODC vs cloud mode, outlet/terminal ids. `.env.example`
+  and `docker-compose.yml` carry the new variables.
+- `payment-gateways.service.ts`, `settings/payment-gateways/page.tsx` — a saved
+  gateway connection is shown only under the country it belongs to; the catalog
+  is a hard country filter, so it disappeared from every other country's view.
+
+**POS: split bill and print-bill copy**
+
+- `apps/web/lib/bill.ts` — `splitShares` splits in whole cents (36.37 by two is
+  18.18 + 18.19, not 2 × 18.18), `nextGuestShare` follows the guests already
+  paid so the last prefill is the exact remainder.
+- `apps/web/components/pos/checkout-panel.tsx` — the guest share is prefilled
+  into the amount field; the hint points at the prefill button instead of
+  describing it; the print-bill hint says the order stays open (NOT CLOSED) in
+  all five staff languages; the print-bill buttons wrap so German labels fit on
+  two lines.
+- `apps/web/components/pos/online-payment.tsx` — a gateway link charges the full
+  balance, and the warning now says so instead of leaving it implicit.
+
+**Repository rename**
+
+- The GitHub repository moved from `tellerklar-restaurant-pos-de` to
+  `tellerklarPOS`. Redirects break as soon as another repo claims the old slug,
+  so every self-reference was repointed in one commit (`58fef1e`):
+  `apps/web/lib/fork.ts` (§13 source offer), `update.service.ts` `GITHUB_REPO`,
+  `package.json`, `packaging/deb/{install-linux.sh,product.conf,tellerklar.service}`,
+  `casaos/docker-compose.yml`, README, TUTORIAL, CONTRIBUTING, the staff-access
+  tutorial, the install SVG and `scripts/quickstart.{sh,ps1}`.
+
+### 2026-12-12
+
+**Fiscal: card tender and terminal data on the receipt**
+
+- `fiskaltrust-de.constants.ts`, `orders/settlement.ts`, `payment-gateways/`,
+  migration `20261212130000_card_funding` — gateway-settled payments were booked
+  as OTHER (case `0x…09`, other bank transfer) although the money came from a
+  card. They now book CARD with the funding Stripe reports through
+  `latest_charge.payment_method_details`: `credit` books `0x…05` Kreditkarte,
+  everything else stays `0x…04` EC-/Debitkarte — girocard is the dominant German
+  card, so unknown funding must default to debit, never to credit. Refunds book
+  CARD with the original payment's funding.
+- `fiskaltrust-de.service.ts`, `orders/{escpos-receipt,receipt.html}.ts`,
+  `payment-gateways/card-terminal-lines.ts`, migration
+  `20261212150000_card_terminal_lines` — the block a card terminal prints on its
+  own slip (network, masked PAN last four, authorisation code, reading terminal,
+  charging moment) travels to `cbPayItemLines` and is printed indented under the
+  payment. PAN is masked to the last four, never stored in full.
+- Printed receipts name payments in German (BAR/KARTE/KREDITKARTE/UEBERWEISUNG)
+  instead of the raw enum, with the same funding distinction.
+
+**Payments: split-pay links**
+
+- `gateway-payments.service.ts`, `gateway-payments.controller.ts`,
+  `checkout-panel.tsx` — a gateway link can charge an entered part of the
+  balance, capped server-side at the remaining balance, so a split bill can be
+  paid in shares through the terminal and a link can never charge more than the
+  bill still owes.
+
+**CI**
+
+- All six workflows and `setup-workspace/action.yml` moved off the deprecated
+  Node 20 action runtime.
+
+### 2026-12-13
+
+**Security (OWASP pass, branch `fix/owasp-k1-k2-gift-card-tender`, merged as
+`ed35705`)**
+
+- `gift-cards`, `orders/settlement.ts` — **K1**: a client-declared `GIFT_CARD`
+  tender settled a bill with no money and no card balance moved (the lines only
+  had to sum to the balance). `settlePayments` now refuses a client-declared
+  `GIFT_CARD` line outright; the server still records one, but only after its own
+  `debit()`. **K2**: gift-card issuance was unbounded and unattributed; the
+  schema caps at `GIFT_CARD_MAX_VALUE` (10,000), the service re-checks past the
+  pipe, and `issue()` writes an attributable `gift_card.issued` audit row. Both
+  red-proofed at unit and HTTP level against a real Postgres; the old code
+  answered 201 for a 100.00 GIFT_CARD line.
+- `inventory` — **H1**: `PATCH /inventory/{ingredients,suppliers}/:id` were the
+  only mutating routes without a `ZodValidationPipe` and the service spread the
+  raw body into `prisma.update()`, so `inventory.manage` could write
+  `currentStock`/`costPerUnit` directly or move a row to another branch. Update
+  schemas plus an explicit field allowlist. **H2**: stored production entries
+  returned every costing column to `production.record` holders (KITCHEN_STAFF,
+  CHEF); `production-cost-visibility.ts` nulls them unless the caller holds
+  `production.report`, and the web hides the batch-cost row and report tab.
+- `sync/sync-url.ts` — SSRF/exfiltration guard on the sync server address: the
+  client sent `SYNC_API_KEY` and ledger data to a URL that was only shape-checked.
+  `assertSyncUrl` gates the settings endpoints and re-validates the stored URL on
+  every call; `SYNC_ALLOWED_HOSTS` pins an exact host, exact
+  `scheme://host:port` entries are the explicit on-prem override.
+- `sync.service.ts`, `ft-url-guard.ts`, migration
+  `20261213230000_sync_credential_tables` — **H4**: `sync_is_synced_table` was a
+  table blacklist, so users (password, PIN and TOTP hashes, recovery hashes),
+  API-key token hashes and device tokens replicated to any peer holding the
+  shared key. User and role rows still sync so a new device adopts its accounts,
+  but credential *columns* are stripped on capture and again on pull, and pure
+  credential tables leave sync entirely; adopted accounts arrive with an
+  unusable hash and need a password set locally. **H4b**: encoded literals
+  (`https://2130706433`, `[::ffff:127.0.0.1]`) and DNS names resolving to
+  internal addresses are resolved and refused; resolver errors cannot escape the
+  guard (`5dec7d8`). **H3**: the fiskaltrust cloud base URL was a SSRF vector
+  carrying a live CashBox token — `ft-url-guard` rejects non-https and
+  private/loopback/link-local addresses.
+- `docker-compose.yml` — `POSTGRES_PASSWORD` required via `${VAR:?}` instead of
+  the `nodedr_dev_pw` default. `system/update` audit row on `apply` (the
+  highest-blast-radius mutation). `integration-hub/secret-box` no longer returns
+  literal ciphertext when a sealed value cannot be decrypted; it throws and asks
+  for re-entry. Refund amounts bounded to the ledger's `Decimal(12,2)`.
+- `invoices.service.ts` — an invoice could be issued against another tenant's
+  customer by bare id and snapshot its B2B billing data; guarded with
+  `findFirst({ id, branchId })`. `settlement.ts` — `changeDue` ignored cash lines
+  absorbed by the excess pass (40 returned instead of 90); it now sums all cash
+  lines.
+- `apps/web/lib/format.ts` — 0- and 3-decimal currencies (JPY/KRW, BHD/JOD/KWD/
+  OMR/TND) formatted at their real digits instead of truncating KWD 1.234 to
+  1.23; the QR table page clears its stored grant on `TABLE_SESSION_LOCKED`.
+  The guest ticket keeps recorded decimals in 0-decimal currencies.
+
+### 2026-12-15
+
+**BSI hardening**
+
+- `orders` — a client-typed `customPrice` is a discount-level privilege:
+  `buildLine` rejects it unless the controller set `allowCustomLinePrices`, which
+  it does only for `discounts.apply`, so kiosk, QR menu, integrations, aggregator
+  and MCP lose the staff-typed-price path entirely. `f471dcf` then records it:
+  one audit row per line deviating from `listUnitPrice`, with both figures and
+  the difference, best-effort so a failed audit write never turns a booked sale
+  into a 500.
+- Owner decision 2026-12-15 (variant A, surcharges allowed): a typed line price
+  *below* the menu price of the same portion is a manual discount and answers to
+  the existing `maxManualDiscountPercent` cap and `requireDiscountReason` rule; a
+  price *above* it is an upcharge and stays free. Recorded consequence: the cap is
+  per line, so several lines just under it can exceed it on the bill.
+- `roles` — seeded role names (OWNER, ADMINISTRATOR, …) are reserved at creation;
+  the privilege ceiling and last-owner checks key on the literal name.
+- `sync` — a push was applied by table + primary key alone, so any enrolled
+  device holding `SYNC_API_KEY` could touch every restaurant on the server.
+  `sync_tenant_of()` resolves the owner through the real foreign keys and
+  `assertTenant()` runs inside the change's SAVEPOINT, so a foreign row lands in
+  `conflicts` and the rest of the batch still applies; no tenant path fails
+  closed. Migration `20261215120000_sync_tenant_binding`.
+- `auth` — password login had no per-account brake (the limiter existed but was
+  only instantiated for PIN), so the only limit was 5/min/IP. `passwordAttempts`
+  now allows 10 failures per 15 min, keyed by identifier, so an unknown address is
+  braked like a known one and 429-vs-401 reveals nothing. The session cookie's
+  `Secure` flag follows the request's real scheme (`cookie-secure.ts`, with
+  `TRUST_PROXY` for a proxy-asserted `X-Forwarded-Proto`); `COOKIE_SECURE` still
+  overrides both ways. README and SECURITY.md updated.
+- `public` — a guest order retry answered with whatever order the client-supplied
+  idempotency key pointed at inside the branch, i.e. another table's items,
+  totals, customer and payments, unauthenticated. It now refuses with 409 unless
+  `order.tableId` is the caller's own table. A missing `INTEGRATION_SECRET_KEY`
+  (gateway credentials sealed with a key derived from `JWT_SECRET`) now warns on
+  boot instead of staying silent; the fallback itself is kept so existing installs
+  still boot.
+- `invoices` — invoice numbers serialised with
+  `pg_advisory_xact_lock(hashtext('invoice|<branch>'))` plus a single retry on the
+  unique index; the highest number is computed numerically, and the
+  self-perpetuating `0001a` fallback is gone. `accounting` — vouchers and expenses
+  are cancelled, not deleted: `DELETE /expenses/:id` and `/movements/:id` are gone,
+  `POST …/reverse` takes a mandatory reason, and the row keeps amount, category,
+  payer, reason and actor (migration `20261215140000_accounting_reversals`).
+- `inventory/export.csv` pages the whole range instead of silently capping at 500
+  rows; the backend and web images run as the unprivileged `node` user; the
+  updater's Docker socket is read-only; CSP gained an opt-in `CSP_ENFORCE=1` mode
+  documented in `docs/WEB-CSP.md`.
+- `docs/BSI-HARDENING-2026-12.md` — the review record itself, with the
+  verification split and the accepted consequences of the price cap.
+
+### 2026-12-17
+
+**QMS: ISO 9001 document control**
+
+- `docs/register/qms-dokumente.csv`, `scripts/dev/docctl.mjs` — 18 governed
+  documents, each with one HTML comment under its heading (id, version, owner,
+  review date), so the rendered pages are unchanged. `docctl check` verifies the
+  headers; the scope is deliberate — the other 94 Markdown files stay technical
+  documentation and are not claimed as QMS records.
+- `docs/QMS-RISIKO-UND-AENDERUNGSMANAGEMENT.md`, `docs/register/qms-risiken.csv` —
+  one register with a type column (6.1, 6.3), 11 entries, 5×5 scoring, thresholds
+  at 15 (act before the next release) and 8 (measure with a date). Each entry
+  cites a file, a line or a measured number. The BSI record stays the detail
+  source for security findings and is referenced, not duplicated.
+- `docs/QMS-KOMPETENZ-UND-LIEFERANTEN.md`,
+  `docs/register/qms-{kompetenzen,lieferanten}.csv`,
+  `docs/DEVELOPER-ONBOARDING.md` — competence (10 entries) and supplier (16, in
+  three classes) registers for 7.2 and 8.4; two competence entries are
+  deliberately not evidenced (no internal audit yet, no onboarding path).
+- `.github/workflows/ci.yml` — a `docs` job runs `docctl check` on every change
+  with no `code` filter, and `gate` requires it. The backend unit run writes a
+  Jest JSON report, `docctl` turns it into `docs-generated/METRICS.md` kept as the
+  `qms-metrics` artifact for 90 days, so test counts cited in documents come from
+  the pipeline instead of being typed.
+- `docctl licenses` — the licence check is a rule now, not `pnpm licenses list`
+  output nobody read: an allowlist of 11 permissive licences, dual-licensed
+  packages resolved through their permissive side, and nine exceptions that each
+  carry a reason. An unknown licence fails the build. `pause@0.0.1` is on that
+  list on purpose, visible in every run and tied to risk R-12 with a decision
+  date of 2027-03-17. A CycloneDX SBOM (production tree only) is built from the
+  lockfile and kept for 90 days.
+
+**Dependencies**
+
+- `semver` scoped to 6.3.2 and 7.8.6 for GHSA-rfgr-cjwv-66j6 (ReDoS), which
+  turned master red on 2026-12-17 because the audit is a CI gate; scoped by range
+  so `node-exports-info` is not dragged onto a major. First entry in the new
+  release record: `docs/releases/2026-12-17-semver-override.md`.
+
+**Docs**
+
+- All product screenshots retaken against a de-DE/EUR demo instance at the
+  original geometries (README gallery in light and dark, the whole manual series
+  with dialogs populated), plus the India UPI walkthrough retaken in German on an
+  INR demo stack. Rupee references in the customer-display screenshot follow.
+
+### 2026-12-18
+
+**Manuals**
+
+- `docs/new-brand/tellerklar-manual.{de,en}.html`,
+  `docs/new-brand/staff-access-tutorial.{de,en}.html` and their PDFs — rebuilt
+  manuals in English and German, rendered with headless Chromium (A4,
+  print backgrounds) against the German/EUR screenshot set. The English versions
+  had carried rupee-era copy (50 INR tip, loyalty per INR, GSTIN invoice
+  reader); they now say EUR, 1 point per 100 EUR net spend, and European
+  formats/VAT IDs. The screenshot directory is resolved through a symlink that is
+  intentionally not committed.
+
+### 2026-12-19
+
+**Docs and examples**
+
+- English manual and staff-access screenshots retaken fully in English with EUR
+  prices; `docs/examples/menu-items.csv` refreshed to the 8-row German example.
+- `imports/templates.ts` — `MENU_EXAMPLE` regenerated through the same `toCsv()`
+  rules as the CSV, which a spec pins byte-for-byte; row count 7 → 8. The static
+  CI job had failed on that pin, not on an import defect.
+- `apps/backend/test/imports.e2e-spec.ts` expects the 8 rows;
+  `accounting/page.tsx` loses an unused toast import.
+
+### 2026-12-20
+
+**Compliance documentation**
+
+- `COMPLIANCE-EU.md` replaces `COMPLIANCE-INDIA.md` (India law is out of scope
+  for this fork): DSGVO roles, TOMs and data-subject rights, KassenSichV
+  fiscalisation, GoBD retention and EU market notes, grounded in
+  `docs/DSGVO-TOMS.md`, `docs/fiskaltrust-de.md` and `docs/verifactu.md`. The
+  `/docs/compliance-india` page became `/docs/compliance-eu` with rewritten
+  content; footer, security section, docs index, README, the downloads comment
+  and the Prisma comment were rewired.
+
+**Install and support links**
+
+- Every customer-facing install one-liner, quickstart clone URL, issue link and
+  download channel now names `chrisadm-de/tellerklarPOS`:
+  `apps/backend/src/modules/downloads/downloads.service.ts`,
+  `casaos/docker-compose.yml`, `casaos/README.md`,
+  `.github/workflows/{deb-live-check,install-smoke}.yml`, ACCESSIBILITY.md,
+  CONTRIBUTING.md, TUTORIAL.md, `llms.txt`, `windows/msix/STORE-LISTING.md` and
+  the staff-access tutorials. The stale `docs/new-brand/screenshots-en.tmp`
+  symlink from the 1.53 screenshot retakes was removed.
+
+## Unchanged from upstream
+
+- `LICENSE` — the AGPL-3.0 text is byte-identical to the canonical version from
+  gnu.org; only the upstream copyright header at the top is kept, as required.
+- `NOTICE`, `COPYRIGHT`, `COMMERCIAL-LICENSE.md`, `TRADEMARK_POLICY.md` —
+  upstream notices, kept unchanged.
+- The 32 upstream release notes in `docs/CHANGELOG-1.*.md` — unchanged except
+  for the TellerKlar name sweep in `55d78bb` (2026-12-06).
+
 ## Not yet done
 
 - DSFinV-K export (German audit data export).
@@ -209,11 +549,13 @@ schema drift; CI green on `5fffe98`.
 - The fork publishes no Google Play, Microsoft Store or CasaOS app-store listing;
   the README says so instead of linking upstream's.
 - `logo.png` and `brand-lockup.png` were replaced in the fork-identity commit but
-  are derivatives of the upstream assets; a genuinely independent mark is still
-  worth making.
-- No release tag has been pushed, so this fork has only `:edge` and `:sha-*`
-  images. CasaOS and the `.deb` installer will pin real version tags once a
-  `v*` tag exists.
+  were derivatives of the upstream assets. Superseded on 2026-12-10: the real
+  TellerKlar mark was installed across every slot from the masters in `logo_de/`.
+- The only pushed tag, `v1.53.0`, points at the fork's HEAD even though the fork's
+  code is based on upstream 1.47.8. Upstream tags `v1.48.0`–`v1.52.0` exist in the
+  repository but are not ancestors of `master`, so the fork's version number says
+  more than its code contains. Images are still `:edge` and `:sha-*`; CasaOS and
+  the `.deb` installer should pin a real tag once that mismatch is resolved.
 - The German fiscal work (KassenSichV, XRechnung, DSFinV-K) and the de/fr/it/es/pt
   catalogs are recorded in the dated entries above; `README.md` still describes
   the upstream feature set.
