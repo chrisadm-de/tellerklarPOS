@@ -693,6 +693,58 @@ issue number that happens to still resolve.
   `docs/screenshots` is committed so the manuals rebuild reproducibly; its
   target is tracked.
 
+**Self-update: signed digests instead of a movable tag (M-23)**
+
+Closes finding **A-09** from the ISO 9001 readiness audit (8.5.2) and the
+`system/update.service.ts:87` row in `docs/BSI-HARDENING-2026-12.md`: the updater
+pulled `repo:1.54.0`, so the registry decided what that installed.
+
+- `updater/server.js` — the sidecar fetches `digests.json` and `digests.json.sig`
+  from the release, verifies the signature against a public key baked into the
+  image (`node:crypto`; no dependency added to a container that holds the Docker
+  socket), refuses a payload whose `version` is not the requested one (a valid
+  signature over an old list would otherwise replay), validates every value as
+  `sha256:` + 64 hex, and pulls `repo@sha256:<index digest>` instead of a tag.
+- The index digest is what gets pinned, not a platform manifest digest, or only
+  one architecture would be installed. Both were proven against the live
+  registry before the code was written: a pull through the engine API with
+  `fromImage=repo@sha256:…` returns that same digest.
+- `updater/splitImage`, `isPinned`, `imageRef` — a container created by this
+  updater runs as `repo@sha256:…`. Without handling that form the next update
+  would read `sha256` as its tag, and rollback and cleanup would build
+  `repo:sha256:…`, an image that never existed.
+- The downgrade guard compared `from`, which is a digest after the first update
+  and therefore never "older" — the guard was silently dead exactly where it
+  matters. It now compares `APP_VERSION`, which the images bake in
+  (`versionOf()`).
+- Releases before `UPDATE_SIGNED_FROM` (default `1.55.0`) keep the tag pull with
+  a warning: refusing them would strand every install that predates the first
+  signed release, because the update *to* that release is the one refused.
+- `updater/update-signing.pub` — the trust root, baked into the image on
+  purpose. A key read from a mounted file or fetched over the network would be
+  as movable as the tag it protects; rotating it means a new image.
+- `updater/signature.test.mjs`, `updater/testdata/` — 25 tests without network,
+  Docker or a release: valid signature, tampered list, tampered signature, a
+  foreign key, an empty signature, signed-but-malformed payloads, digest format,
+  the signature-required boundary, digest pins, and the downgrade comparison.
+  The fixture is signed with the key whose public half is committed; a test that
+  silently stops proving the check would be worse than no test.
+- `.github/workflows/docker-publish.yml` — new `sign` job: collects the index
+  digests, signs `digests.json` with cosign **v2** (v3 forces the bundle format
+  and rejects `--output-signature`, and a detached `.sig` is what the sidecar
+  verifies), verifies the signature against `updater/update-signing.pub` before
+  uploading, and attaches both files to the release. Fails closed when
+  `UPDATE_SIGNING_KEY` is unset.
+- `docs/update-signing.md` — how it works, the one-time setup (keypair, two
+  secrets), how to verify by hand, and the limits.
+
+What this does **not** close: whoever can write to this repository can change
+the workflow and sign with the same key. The anchor is the repository, not the
+registry — the gain is that an attack now needs full repo write access instead
+of registry access alone. `--tlog-upload=false` also means there is no public
+record of when a digest was signed; keyless cosign with Rekor would add that and
+is deliberately not part of this step.
+
 ## Unchanged from upstream
 
 - `LICENSE` — the AGPL-3.0 text is byte-identical to the canonical version from

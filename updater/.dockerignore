@@ -1,0 +1,5 @@
+# The build context is ./updater (see docker-compose.yml and the publish matrix).
+# Only server.js and update-signing.pub belong in the image; tests and the signed
+# fixture stay out of it and out of the context sent to the daemon.
+*.test.mjs
+testdata/
