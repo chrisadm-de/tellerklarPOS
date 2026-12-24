@@ -12,11 +12,27 @@
  * und werden geprüft. Die übrige Fachdokumentation bleibt unangetastet — niemand pflegt
  * 100+ Dateien nach. Die Begründung dieses Zuschnitts steht in docs/QMS-DOKUMENTENLENKUNG.md.
  *
+ * Git-Abgleich: check() vergleicht jedes Dokument mit seinem letzten Commit. Ist der
+ * Commit jünger als stand in der Kopfzeile, war die Kopfzeile bei der letzten inhaltlichen
+ * Änderung nicht aktuell — das ist eine Warnung (und später ein Fehler, sobald der
+ * Bestand sauber ist).
+ *
  * Kein npm-Paket, keine Abhängigkeiten: läuft mit jedem Node >= 18, auch ohne pnpm install.
  */
 import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { execFileSync } from 'node:child_process';
+
+/**
+ * Letztes Commit-Datum einer Datei (autorisches Datum, ISO) — null bei untracked.
+ * Ein Einzelsuchprozess pro Datei ist bewusst gewaehlt: 21 Dokumente, kein Hot Path.
+ */
+function gitLastCommitDate(abs) {
+  try {
+    return execFileSync('git', ['log', '-1', '--format=%ad', '--date=iso-strict', '--', abs],
+      { encoding: 'utf8', cwd: ROOT }).trim() || null;
+  } catch { return null; }
+}
 
 const ROOT = process.env.DOCCTL_ROOT || process.cwd();
 const REGISTER = join(ROOT, 'docs/register/qms-dokumente.csv');
@@ -126,6 +142,24 @@ function check() {
     if (Date.parse(h['naechste-pruefung']) < today) {
       console.warn(`WARNUNG ${doc.id}: Prüfung überfällig seit ${h['naechste-pruefung']}.`);
       warnings++;
+    }
+
+    // Git als zweite Sicht: ist die Datei seit dem behaupteten Stand committet worden,
+    // wurde der Inhalt veraendert, ohne stand/version nachzuziehen. Warnung, kein Fehler,
+    // bis geklaert ist, wie viele Dokumente betroffen sind — dann scharfschalten.
+    const commitIso = gitLastCommitDate(abs);
+    if (commitIso && Number.isNaN(Date.parse(h.stand)) === false) {
+      const commitTime = Date.parse(commitIso);
+      const standTime = Date.parse(h.stand);
+      if (!Number.isNaN(commitTime) && !Number.isNaN(standTime)) {
+        const driftDays = Math.round((commitTime - standTime) / 86400000);
+        // Toleranz 1 Tag: stand ist ein Datum ohne Uhrzeit, der Commit kann am selben
+        // Tag später fallen. Alles darueber ist echten Drifts und wird gemeldet.
+        if (driftDays > 1) {
+          console.warn(`WARNUNG ${doc.id}: Inhalt zuletzt committet ${commitIso.slice(0, 10)}, aber stand=${h.stand} (${driftDays} Tage Drift) — Kopfzeile wurde bei der letzten Änderung nicht nachgezogen.`);
+          warnings++;
+        }
+      }
     }
 
     console.log(`${doc.id.padEnd(8)} ${h.stand.padEnd(11)} ${h['naechste-pruefung'].padEnd(11)} ${doc.path}`);
