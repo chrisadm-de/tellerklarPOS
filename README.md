@@ -13,14 +13,17 @@
 
 <img src="docs/tellerklar-cover.jpg" alt="Illustrative evening scene in an independent restaurant" width="100%">
 
-**Open-source, self-hosted restaurant POS & management system** — billing
-with **UPI QR payments**, tables, kitchen display (KDS), reservations,
-inventory, **staff attendance & payroll**, accounting, reports, CRM/loyalty
-and multi-branch control. Offline-first, runs on your own server, no
-subscription. Not a retail POS bolted onto a restaurant; purpose-built for
-dine-in, takeaway, delivery and kitchen operations.
+**Open-source, self-hosted restaurant POS & management system for the German
+market** — **KassenSichV fiscalisation via fiskaltrust (TSE)**, **XRechnung
+B2B invoices**, a **DSFinV-K audit export** and German VAT on every receipt,
+plus tables, kitchen display (KDS), reservations, inventory, **staff
+attendance & payroll**, accounting, reports, CRM/loyalty and multi-branch
+control. Offline-first, runs on your own server, no subscription. Not a
+retail POS bolted onto a restaurant; purpose-built for dine-in, takeaway,
+delivery and kitchen operations.
 
 [![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](./LICENSE)
+[![KassenSichV](https://img.shields.io/badge/fiscalisation-KassenSichV%20via%20fiskaltrust-blueviolet)](docs/fiskaltrust-de.md)
 [![Node](https://img.shields.io/badge/node-%3E%3D22-339933?logo=node.js&logoColor=white)](package.json)
 [![pnpm](https://img.shields.io/badge/pnpm-workspaces-F69220?logo=pnpm&logoColor=white)](pnpm-workspace.yaml)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)](apps/web/tsconfig.json)
@@ -183,7 +186,7 @@ by phase.
 
 | | Module | Status |
 |---|---|---|
-| 1 | POS & Billing — dine-in/takeaway, bill merge, **split bill by guest (by line or quantity)**, several payment methods on one bill, multi-region tax (India GST, US Sales Tax, EU VAT, Spain IVA), discounts, gift cards, tips, payments, refunds; see [docs/SPLIT-BILLING.md](docs/SPLIT-BILLING.md) | ✅ |
+| 1 | POS & Billing — dine-in/takeaway, bill merge, **split bill by guest (by line or quantity)**, several payment methods on one bill, multi-region tax (German/EU VAT, Spain IVA, India GST, US Sales Tax), discounts, gift cards, tips, payments, refunds; see [docs/SPLIT-BILLING.md](docs/SPLIT-BILLING.md) | ✅ |
 | 2 | Table & Reservation Management — visual floor plan with saved layouts, bulk table tools, booking, waitlist, **QR / NFC table ordering protected by a live table code staff open (a photo of the QR cannot order)**, table transfer, paging buzzers | ✅ |
 | 3 | Kitchen Management (KDS) — display, KOTs, multi-station routing, prep tracking, performance reporting | ✅ |
 | 4 | Menu Management — categories, modifier groups, combos, seasonal menus, availability scheduling | ✅ |
@@ -204,6 +207,22 @@ by phase.
 | 19 | Integrations — **UPI QR payments with payment-received sound**, customer-facing second screen, direct-USB ESC/POS printing + cash drawer, signed webhooks, SMTP email, REST/Swagger and [API & MCP server](./docs/integrations-api.md) | ✅ · payment-gateway checkout (Razorpay, Stripe, Cashfree — see [docs](./docs/PAYMENT-GATEWAYS.md)) · **accounting journal export (CSV/Excel)**, see [docs/ACCOUNTING-EXPORT.md](docs/ACCOUNTING-EXPORT.md) · 🚧 live Tally/Zoho/QuickBooks connectors (need each customer's account) |
 | 20 | Admin Panel — restaurant/branch settings, per-branch tax regime, UPI payee, roles, permissions | ✅ |
 
+### German fiscalisation (added by this fork)
+
+The 20-module table above is the upstream scope. This fork adds the German
+fiscal and invoicing work on top of it; the dated record is
+[CHANGELOG.md](./CHANGELOG.md), the operator-facing guide is
+[docs/fiskaltrust-de.md](./docs/fiskaltrust-de.md).
+
+| Area | What it does | Status |
+|---|---|---|
+| **KassenSichV / § 146a AO** | Every paid sale, refund, daily closing and B2B invoice is signed by a TSE through the fiskaltrust.Middleware — `BYODC` on the LAN or fiskaltrust Cloud — written in the same database transaction as the money movement, so neither can commit alone. Configured per branch under **Settings → fiskaltrust**, DE-gated. | ✅ implemented, not certified |
+| **XRechnung 3.0.2** | B2B outgoing invoices as UN/CEFACT CII (D16B): buyer snapshot, `BilledQuantity`, VAT breakdown per rate, SEPA instructions, per-branch sequential numbering (`BRANCH-YYYY-####`), download or e-mail with the `.xml` attached. A sample is validated through KoSIT in CI. | ✅ |
+| **DSFinV-K export** | `GET /api/v1/dsfinv-k/export` returns the ZIP the Betriebsprüfung asks for: the twenty CSV tables plus `index.xml` and the GDPdU DTD, taxonomy 2.4, decimal comma, UTF-8/semicolon/CRLF, abandoned receipts as `AVBelegabbruch`. Needs a cash register (`Z_KASSE_ID`, created through `/api/v1/dsfinv-k/registers`) and a Steuernummer per branch; every call is audited before streaming. | ✅ |
+| **German VAT** | Rates are validated per branch (0 / 5.5 / 7 / 10.7 / 19 % for DE); an invalid rate is refused at menu entry, CSV import and the MCP tool instead of failing later at signing. | ✅ |
+| **German UI** | A German staff catalog (3,857 keys) alongside English, Spanish, French, Italian and Brazilian Portuguese; the guest QR page follows the same picker. | ✅ |
+| **Spain VERI*FACTU** | Chained invoice records, a QR on the 80 mm receipt and AEAT reporting — carried over from the EU work, implemented and not certified. See [docs/verifactu.md](./docs/verifactu.md). | ✅ |
+
 Already shipped and running against real Docker/Postgres today: auth +
 RBAC, full menu management (incl. combo meals), floor/table view with
 waitlist and merge, reservations, table QR codes with a public read-only
@@ -217,11 +236,11 @@ expiry tracking, FIFO waste logging, and automatic ingredient deduction
 on checkout (combo-aware, never blocks a sale on a stock shortfall).
 Also shipped: printable receipts (opens the browser's print dialog, same
 "any printer, or Save as PDF" approach as [`nodedr-pos`](https://github.com/Raktim94/nodedr-pos)),
-a Settings area (restaurant + branch details, per-branch tax regime — India
-GST/US Sales Tax/EU VAT/Spain IVA, tax-inclusive or -exclusive menu
+a Settings area (restaurant + branch details, per-branch tax regime — German/EU
+VAT, Spain IVA, India GST, US Sales Tax — tax-inclusive or -exclusive menu
 pricing) and staff account management (create/deactivate staff, assign
 roles) under **Settings** in the sidebar, photo upload on menu items, and
-a language switcher for English, Spanish, French, Italian and Brazilian Portuguese in the staff dashboard
+a language switcher for German, English, Spanish, French, Italian and Brazilian Portuguese in the staff dashboard
 and on the guest QR ordering page. Staff can switch languages from the top bar while working.
 The browser remembers the choice. Restaurant records, including customer and dish names, keep
 the text entered by staff.
@@ -294,18 +313,26 @@ Integrity and safety fixes from the November 2026 pull-request review (1.42.2 al
 
 ## Why TellerKlar
 
-- **UPI-first checkout (India)** — pick UPI and a QR for the exact bill
-  amount appears at the till *and* on the customer-facing screen; a
-  "payment received" chime plays when the sale is closed. No gateway fees,
-  money goes straight to your UPI id. See the [tutorial](./TUTORIAL.md#upi-qr-payments-and-the-customer-display).
+- **KassenSichV-ready (Germany)** — every paid sale, refund, daily closing
+  and B2B invoice is signed by a TSE through the fiskaltrust.Middleware, in
+  the same transaction as the money movement. `BYODC` on the LAN or
+  fiskaltrust Cloud, configured per branch. Implemented, not certified: the
+  Finanzamt registration and the TSE provider contract stay with the
+  operator — see [docs/fiskaltrust-de.md](./docs/fiskaltrust-de.md).
+- **XRechnung 3.0.2 B2B invoices** — per-branch sequential numbers, a buyer
+  snapshot that later edits cannot rewrite (GoBD), and e-mail delivery with
+  the `.xml` attached; a sample is validated through KoSIT in CI.
+- **DSFinV-K export for the Betriebsprüfung** — the twenty CSV tables,
+  `index.xml` and the GDPdU DTD as one ZIP, with the cash-register registry
+  (`Z_KASSE_ID`) and Steuernummer it needs.
 - **Runs without the internet** — one Docker Compose stack on a local
   server; billing, KDS and printing survive a dead WAN link.
 - **Your data, your server** — AGPL-3.0, no per-terminal licence, no
   vendor lock-in. Backup and restore from the app.
 - **Whole-restaurant scope** — POS, kitchen, inventory, payroll, accounting
   and reporting in one app instead of five subscriptions.
-- **India-ready** — GST (inclusive or exclusive), UPI, ₹ formatting, plus
-  US sales tax, EU VAT and Spanish IVA for other markets.
+- **Other markets too** — EU VAT, Spanish IVA with VERI*FACTU reporting,
+  India GST with UPI QR, and US sales tax stay selectable per branch.
 
 ## How to use TellerKlar
 
@@ -315,16 +342,27 @@ management tools with **56 screenshots of the app**.
 
 1. **Set up your restaurant.** At signup, confirm the first branch’s country
    and tax regime, plus the restaurant’s currency and time zone. You can edit
-   them in **Settings → General**, along with the branch address and UPI payee.
+   them in **Settings → General**, along with the branch address and its
+   tax-id field — for a German branch that is the Steuernummer, and the
+   USt-IdNr. lives on the invoice data. A German branch (country `DE`, regime
+   EU VAT) also gets a **Settings → fiskaltrust** tab for the TSE connection;
+   the cash register serial (`Z_KASSE_ID`) the DSFinV-K export keys on is
+   created through `POST /api/v1/dsfinv-k/registers`, not through a settings
+   tab — see [docs/dsfinv-k.md](./docs/dsfinv-k.md).
 2. **Add the menu and floor.** Create categories, dishes, options and combos;
    add floors and tables. Add ingredients and recipes if you want stock usage
    and food cost tracked automatically.
 3. **Take an order.** In **Point of Sale**, choose dine-in, takeaway, or
    delivery, add dishes and modifiers, then send the order to the kitchen.
 4. **Prepare and collect payment.** The **Kitchen Display** updates live.
-   At checkout, take cash, card, or UPI; for UPI, the app shows a QR code for
-   the exact amount. Confirm the payment in your UPI app before completing the
-   sale.
+   At checkout, take cash, card, or a QR tender. On a German branch every paid
+   sale, refund and daily closing is signed by the TSE in the same transaction
+   as the money movement, and the signed record — QR content, TSE serial,
+   transaction number, signature counter — is retrievable per order at
+   `GET /api/v1/fiskaltrust-de/receipt/:orderId`. It is **not** printed on the
+   thermal receipt yet; see the open item in [CHANGELOG.md](./CHANGELOG.md).
+   On other branches, UPI shows a QR for the exact amount and is confirmed in
+   the guest's UPI app.
 5. **Run the shift.** Use **Tables**, **Reservations**, **Customers**,
    **Inventory**, **Team**, and **Reports** to manage the floor, regulars,
    stock, staff, and daily close.
@@ -363,10 +401,25 @@ management tools with **56 screenshots of the app**.
 Yes — TellerKlar is AGPL-3.0 and installs with `docker compose up`, or as
 a one-click app on CasaOS / ZimaOS.
 
-**Does it support UPI payments and GST billing?**
-Yes. Add your UPI id under *Settings → Restaurant*; checkout then shows a
-scannable QR for the exact amount. GST is configured per branch, inclusive
-or exclusive.
+**Is it KassenSichV-compliant? Does it work with a TSE?**
+It fiscalises through the fiskaltrust.Middleware, either `BYODC` on your own
+LAN or fiskaltrust Cloud: each paid sale, refund, daily closing and B2B
+invoice gets a TSE signature in the same database transaction as the money
+movement. **Implemented, not certified** — you still need your own TSE
+provider contract and the Eröffnungsanzeige at the Finanzamt. Setup and the
+limits are in [docs/fiskaltrust-de.md](./docs/fiskaltrust-de.md); the legal
+picture is in [COMPLIANCE-EU.md](./COMPLIANCE-EU.md).
+
+**Can it write XRechnung invoices and hand over DSFinV-K data?**
+Yes. B2B invoices are issued as XRechnung 3.0.2 (CII, EN 16931) with a buyer
+snapshot, per-branch sequential numbers, e-mail delivery and KoSIT-validated
+output; a closed business day can be exported as the DSFinV-K ZIP the
+Betriebsprüfung asks for. See [docs/dsfinv-k.md](./docs/dsfinv-k.md).
+
+**What about UPI and GST billing?**
+Still there, for branches outside Germany: add your UPI id under
+*Settings → Restaurant* and checkout shows a scannable QR for the exact
+amount. GST is configured per branch, inclusive or exclusive.
 
 **Does it work offline?**
 Order-taking, billing, the kitchen display and printing run entirely on
@@ -588,8 +641,8 @@ docs/           Screenshots and supplementary docs
 ## Development notes
 
 - **Server-authoritative pricing** — menu prices are tax-inclusive by
-  default (India GST/EU VAT/Spain IVA); GST/VAT is backed out, never added
-  on top. A branch set to `taxMode: EXCLUSIVE` (the US Sales Tax preset)
+  default (German/EU VAT, Spain IVA, India GST); VAT is backed out, never
+  added on top. A branch set to `taxMode: EXCLUSIVE` (the US Sales Tax preset)
   grosses the price up to an inclusive figure at the one conversion point
   in `toEffectiveInclusiveUnitPrice` — everything downstream (stored line
   totals, receipts, refunds) still works off an inclusive amount exactly
@@ -681,11 +734,12 @@ This fork: [chrisadm-de](https://github.com/chrisadm-de)
 
 ---
 
-<sub>Keywords: restaurant POS, open source restaurant management software,
-self-hosted POS, UPI QR payment POS, GST billing software for restaurants,
-kitchen display system, KDS, restaurant inventory management, restaurant
-payroll and attendance, café POS, cloud kitchen software, QR table ordering,
-offline-first POS, NestJS, Next.js, PostgreSQL, Prisma, CasaOS, ZimaOS.</sub>
+<sub>Keywords: Restaurant-POS, Kassensystem Gastronomie, KassenSichV, TSE,
+fiskaltrust, XRechnung, DSFinV-K, GoBD, Gastronomie-Software, open source
+restaurant management software, self-hosted POS, kitchen display system, KDS,
+restaurant inventory management, restaurant payroll and attendance, café POS,
+cloud kitchen software, QR table ordering, offline-first POS, NestJS, Next.js,
+PostgreSQL, Prisma, CasaOS, ZimaOS, UPI QR payment POS, GST billing software.</sub>
 
 ## Commercial licence and trademarks
 

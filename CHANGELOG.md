@@ -855,6 +855,42 @@ content change without a version or `stand` bump was invisible. Adding a line to
 `21 gelenkte Dokumente · 0 Fehler · 15 Warnungen` — the 15 are the backlog, not a
 regression.
 
+**README: the front page now describes this fork, not upstream**
+
+The README still carried the inherited Indian feature set at the fork point: 18
+references to GST/GSTIN/UPI against 4 to KassenSichV/fiskaltrust/XRechnung/
+DSFinV-K, and a hero line selling "UPI QR payments" as the headline. The German
+work existed in the dated entries above and in the code, but a reader landing on
+the front page saw a different product. Rewritten to match, with every claim
+checked against the tree rather than the changelog.
+
+- `README.md` — hero paragraph, licence-adjacent badge row, module 1's tax
+  regime order and the "Why TellerKlar" bullet list now lead with KassenSichV/
+  fiskaltrust (TSE), XRechnung 3.0.2 and the DSFinV-K export; UPI/GST moved to a
+  per-branch option for other markets. New "German fiscalisation (added by this
+  fork)" table under the 20-module scope, labelled as the upstream scope so the
+  two are not confused.
+- The how-to steps, the FAQ, the development notes and the keyword block follow
+  the same order. The FAQ keeps a UPI/GST answer instead of dropping it — the
+  capability is still in the tree and other markets use it.
+- Claims that did **not** survive checking, and what the text says instead:
+  - **The thermal receipt does not carry the TSE block.** `escpos-receipt.ts`
+    and `receipt.html.ts` render exactly two QR blocks, UPI (unpaid bill) and
+    VERI\*FACTU (paid, Spain). `FtReceipt.qrCodeData`/`tseSerial`/
+    `signatureCounter` are written at signing and served by
+    `GET /api/v1/fiskaltrust-de/receipt/:orderId`, but nothing prints them. The
+    README says the record is retrievable and explicitly not on the receipt; the
+    printing gap moves to *Not yet done* below.
+  - **There is no Settings → Kassen tab.** Registers (`Z_KASSE_ID`) are created
+    through `POST /api/v1/dsfinv-k/registers` only; `docs/dsfinv-k.md` documents
+    the API, and the branch Steuernummer is the tax-id field on the General tab.
+    An earlier draft of this rewrite named a settings tab that does not exist and
+    was corrected before commit.
+- Not rewritten, deliberately: the twenty module rows keep their upstream
+  wording (they describe real features), and the inherited upstream release
+  notes below them are untouched — they are upstream's history and are labelled
+  as such.
+
 ## Unchanged from upstream
 
 - `LICENSE` — the AGPL-3.0 text is byte-identical to the canonical version from
@@ -882,8 +918,13 @@ regression.
   `v1.48.0`–`v1.52.0` exist in the repository but are not ancestors of `master`.
   Images are published as `:edge`, `:sha-*` and — from 1.54.0 on — real version
   tags, so `.deb` and CasaOS can pin a version; CasaOS still tracks `:edge`.
-- `README.md` still describes the upstream feature set: it carries 18
-  references to GST/GSTIN/UPI against 4 to KassenSichV/fiskaltrust/XRechnung/
-  DSFinV-K. The German fiscal work (KassenSichV, XRechnung, DSFinV-K) and the
-  de/fr/it/es/pt catalogs are recorded in the dated entries above, but the front
-  page has not been rewritten to match.
+- The KassenSichV receipt block is not printed. The TSE signature, QR content,
+  TSE serial, transaction number and signature counter are stored on `FtReceipt`
+  and served per order, but `escpos-receipt.ts` and `receipt.html.ts` print only
+  the UPI and VERI\*FACTU QR blocks. KassenSichV expects the QR on the receipt of
+  a paid sale; until that is wired, a DE branch must print the TSE data by hand.
+  Next fiscal item after the queue-start receipt at the top of this list.
+- Cash-register (`Z_KASSE_ID`) management has no UI. Creating, renaming and
+  deleting a register is API-only (`/api/v1/dsfinv-k/registers`), which is enough
+  for the export but puts a prerequisite outside the settings screens a German
+  operator already uses.
