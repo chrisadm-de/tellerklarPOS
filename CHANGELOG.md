@@ -827,6 +827,34 @@ receipt — far from whoever caused it.
   to the market rate instead would change what an existing file means, which is a
   separate decision.
 
+### 2026-12-24
+
+**QMS: stale document headers are now visible, as a warning**
+
+`docctl check` verified that a header exists and agrees with the register, so a
+content change without a version or `stand` bump was invisible. Adding a line to
+`SECURITY.md` left the outcome byte-for-byte identical.
+
+- `scripts/dev/docctl.mjs` — `check()` now asks git for each governed document's
+  last commit date (`git log -1 --format=%ad --date=iso-strict`) and compares it
+  with the header's `stand`. If the commit is more than **one day** newer, it warns
+  that the header was not pulled along when the content last changed. The one-day
+  tolerance is not slack: `stand` carries a date without a time, so a same-day
+  commit legitimately lands hours after it.
+- One `git log` process per document, `cwd` pinned to the repo root. Twenty-one
+  documents, no hot path — deliberately not batched.
+- **Warning, not error.** The first honest run reports 15 of 21 documents with
+  drift, several by months (`QMS-03`: 47 days, `QMS-13`: 125 days). Turning that
+  into a gate first would have blocked the next merge on all of them at once, with
+  no shared picture of why. The warnings are that picture; once the backlog is
+  worked off this becomes an error, the way the register mismatch already is.
+- Untracked files yield no `git log` date and are skipped, so a document that is
+  not committed yet cannot fail the check.
+
+`node scripts/dev/docctl.mjs check` now reads
+`21 gelenkte Dokumente · 0 Fehler · 15 Warnungen` — the 15 are the backlog, not a
+regression.
+
 ## Unchanged from upstream
 
 - `LICENSE` — the AGPL-3.0 text is byte-identical to the canonical version from
