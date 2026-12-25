@@ -961,6 +961,39 @@ the same file.
   move a container off an unpinned tag (`isPinned('edge') === false`) without
   `UPDATER_ALLOW_UNPINNED=true`. That ends when the manifest pins a version tag.
 
+**Version line moved to 2.0.0, upstream base written down**
+
+The fork's own version number claimed more than the code held, and collided with
+upstream: `master` sits on upstream `v1.47.8` but carried `1.55.0`, with tags of
+the same name as upstream's on different commits.
+
+- `docs/upstream-base.md` — new document that states the base instead of
+  implying it: merge-base `v1.47.8` (`d15d6766`), 175 own commits since, the
+  upstream fixes not taken (menu throttle `c269f53`, login timing `35b4d00b`,
+  AI payload validation `5e8245a8`, Next.js 16.5.3), and the state of every
+  consumer. No QMS header on purpose: it is technical documentation, not a
+  controlled document, so it is not in the register.
+- `package.json`, `apps/backend`, `apps/web`, `packages/types`,
+  `package-lock.json` (two places) — `1.55.0` → `2.0.0`. An own major line
+  rather than an upstream number: `VERSION_RE` in `updater/server.js`,
+  `isPinned()`, the downgrade guard and Debian's version ordering all accept it
+  unchanged. `pnpm-lock.yaml` needed no edit — it carries `importers` with
+  specifiers, no workspace versions.
+- **Deliberately not changed**, each with its reason in `docs/upstream-base.md`:
+  `mobile/package.json` and `android/app/build.gradle` stay on `1.47.7` (the
+  Android app's version on its release track, not the server's);
+  `updater/testdata/digests.json` stays on `1.54.0` — it is signed with
+  `updater/update-signing.pub`, and the signature over the existing bytes was
+  verified as valid, so editing the version would break both the fixture and
+  `signature.test.mjs`; the upstream release notes in the README stay, they are
+  upstream history.
+- `casaos/docker-compose.yml` — `x-casaos.version`/`update_at` still said
+  `1.47.8`/`2026-12-05` (the upstream base) while the manifest installed
+  `1.55.0` code. Set to `2.0.0`/`2026-12-25` with a release note that says
+  plainly that the images are still `:edge`. They stay `:edge` on purpose:
+  pinning `:2.0.0` before the first publish would break every install made from
+  the raw manifest URL.
+
 ## Unchanged from upstream
 
 - `LICENSE` — the AGPL-3.0 text is byte-identical to the canonical version from
@@ -983,11 +1016,16 @@ the same file.
 - `logo.png` and `brand-lockup.png` were replaced in the fork-identity commit but
   were derivatives of the upstream assets. Superseded on 2026-12-10: the real
   TellerKlar mark was installed across every slot from the masters in `logo_de/`.
-- The fork's version number still says more than its code contains: `v1.54.0`
+- ~~The fork's version number still says more than its code contains: `v1.54.0`
   and `v1.55.0` sit on a tree based on upstream 1.47.8, while upstream tags
-  `v1.48.0`–`v1.52.0` exist in the repository but are not ancestors of `master`.
-  Images are published as `:edge`, `:sha-*` and — from 1.54.0 on — real version
-  tags, so `.deb` and CasaOS can pin a version; CasaOS still tracks `:edge`.
+  `v1.48.0`–`v1.52.0` exist in the repository but are not ancestors of `master`.~~
+  **Superseded on 2026-12-25.** The numbering collision is gone: the fork carries
+  its own line from `2.0.0` and states its base in `docs/upstream-base.md`
+  instead of implying it. CasaOS still tracks `:edge`; the pin moves to `2.0.0`
+  once that image is published. What remains open is the content, not the
+  number: the upstream line 1.48–1.58 is still not merged, and the leftover
+  upstream tags on `origin` (`v1.48.0`…`v1.52.0`) need the owner's go before
+  deletion.
 - ~~The KassenSichV receipt block is not printed.~~ **Done on 2026-12-25
   (`6443819`).** The TSE signature, QR content, TSE serial, transaction number and
   signature counter were stored on `FtReceipt` and served per order, but

@@ -1,7 +1,7 @@
 {
   "name": "tellerklar",
   "private": true,
-  "version": "1.55.0",
+  "version": "2.0.0",
   "description": "TellerKlar — offline-first Restaurant Management System (fork of Nodedr OrderRestro)",
   "author": "Raktim Ranjit <mail@raktimranjit.com> (https://github.com/Raktim94)",
   "license": "AGPL-3.0-only",
