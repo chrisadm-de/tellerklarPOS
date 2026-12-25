@@ -1015,8 +1015,65 @@ the same name as upstream's on different commits.
   that cannot pull and waiting 120×5s. `SKIP_IMAGE_CHECK=1` bypasses it. Both
   directions measured: `tellerklar_2.0.0_amd64.deb` fails in 18s listing the
   three missing images, `tellerklar_1.55.0_amd64.deb` passes and starts. The
-  workflow stays red on `master` until `v2.0.0` is tagged and published; that is
-  the preflight telling the truth, not a new break.
+  workflow stayed red on `master` until `v2.0.0` was tagged and published; that
+  was the preflight telling the truth, not a new break. *(Superseded the same
+  day: `deb.yml` no longer pins the release version on a master push — see
+  "The Debian install test can pass on master" below.)*
+
+**The Debian install test can pass on master**
+
+`deb.yml` built every package from `package.json` (`2.0.0`) and made the packaged
+compose file pin `ghcr.io/.../<image>:2.0.0`, but `docker-publish.yml` publishes
+`:2.0.0` only for a `v2.0.0` tag or a manual dispatch with a version. So each
+push to `master` that touched `packaging/deb/**` built a package nothing could
+install, and the job could not go green until a release was cut. The preflight
+made that fail fast instead of silent, but fast and red is still red.
+
+Chosen fix: a **snapshot package** for non-release runs, pinning the moving
+`:edge` images. Rejected the alternatives on purpose. Skipping the install test
+on `master` would drop the only check that a packaging change installs, upgrades
+and purges; tag `v2.0.0` is a product release that publishes `:latest` and
+release assets to customers, not a CI repair, and is the owner's call.
+`:sha-<commit>` was not usable either: this workflow triggers on
+`packaging/deb/**`, which does not run `docker-publish.yml`, so that commit would
+have no image at all.
+
+- `packaging/deb/build.sh` — new `IMAGE_TAG` (default: the package version) now
+  fills the `image:` lines, while `<version>` still fills the dpkg `Version:`
+  field and the changelog. The two were tied, and `edge` is not a legal dpkg
+  version, so the split was required. A version not starting with a digit is
+  rejected up front with a message, instead of surfacing as a `dpkg-deb` failure
+  after the whole staging tree was built. Release builds are unchanged: with no
+  `IMAGE_TAG` the pins are the version, as before.
+- `.github/workflows/deb.yml` — a `Resolve the package version and the image tag`
+  step replaces the version fallback. Dispatch with a version resolves
+  `version = image_tag = <version>` (the publish path, untouched). A push to
+  `master` or a pull request resolves `<package.json version>~edge.<sha7>` and
+  `image_tag = edge`. The `~` suffix is deliberate: dpkg sorts
+  `2.0.0~edge.abc1234` *below* `2.0.0`, so a snapshot can never outrank the
+  release it leads up to, and a later `2.0.0` still upgrades over it. Still no
+  `git describe` — the newest reachable tag is `v1.55.0`.
+- A `Confirm the package pins the intended images` step reads the `image:` lines
+  back out of each built `.deb` and fails if any `ghcr.io/` reference is not the
+  resolved tag. Without it a wrong `IMAGE_TAG` would only appear as a pull
+  failure on the runner, after the install had already begun.
+- `packaging/deb/test.sh` — the preflight's advice now matches the two cases:
+  for a release, push the `v<version>` tag, wait for docker-publish, then
+  dispatch; for a snapshot, `:edge` comes from an ordinary `master` push.
+  `SKIP_IMAGE_CHECK=1` still bypasses it.
+- `publish` is unchanged and still gated on
+  `workflow_dispatch && inputs.version != ''`, so a master push publishes no
+  release assets. `docker-publish.yml` is untouched: a master push still moves
+  only `:edge`/`:sha-<commit>`, never `:latest`.
+- Verified without pushing: both branches of the resolve step were executed from
+  the YAML (input empty → `2.0.0~edge.abc1234`/`edge`; input `v1.55.0` →
+  `1.55.0`/`1.55.0`); `build.sh 2.0.0~edge.abc1234` with `IMAGE_TAG=edge`
+  produced a `.deb` whose three images are `:edge`, and without `IMAGE_TAG`,
+  `1.55.0` still pins `:1.55.0`; `dpkg --compare-versions` confirms
+  `2.0.0~edge.* < 2.0.0`; the pin guard passes on the `:edge` package and fails
+  when given `2.0.0`; `docker manifest inspect` confirms all three `:edge` tags
+  exist in GHCR today, and `:2.0.0` still does not (404). `bash -n` clean on all
+  five scripts; the workflow parses as YAML.
 
 **Cash registers (Z_KASSE_ID) can be managed in the fiskaltrust settings**
 

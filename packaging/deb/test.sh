@@ -6,9 +6,10 @@ here=$(cd "$(dirname "$0")" && pwd); . "$here/product.conf"
 : "${DEB:?set DEB to the .deb path}"
 step() { printf '\n== %s\n' "$*"; }
 
-# The package pins ghcr.io/...:<version> for backend, web and updater. If that version was never published — a
-# version bumped in package.json without a matching v<version> tag, for example — every container fails to pull
-# with "manifest unknown". Starting the service then burns the full 120x5s wait loop below and reports only
+# The package pins ghcr.io/.../<image>:<tag> for backend, web and updater — the tag is the release version for a
+# release package and :edge for a snapshot built from a master push. If a release was built before its images were
+# published (deb.yml dispatched with a version before docker-publish.yml pushed that tag), every container fails to
+# pull with "manifest unknown". Starting the service then burns the full 120x5s wait loop below and reports only
 # "app did not answer (last code 000)", which says nothing about the cause. Resolve each image first: the same
 # mistake then fails in seconds and names the missing image.
 if [ "${SKIP_IMAGE_CHECK:-0}" = 1 ]; then
@@ -36,8 +37,9 @@ else
   fi
   if [ -n "$missing" ]; then
     echo "not published:$missing" >&2
-    echo "The package pins the version from package.json, so it cannot install until images for that version exist." >&2
-    echo "Publish them first (git tag v<version> && git push origin v<version>), or build a version that is published." >&2
+    echo "The package pins the images by tag (see the image: lines above) and cannot install until they exist." >&2
+    echo "For a release: push the v<version> tag so docker-publish.yml builds it, wait for that run, then dispatch deb.yml" >&2
+    echo "with the same version. For a master snapshot deb.yml pins :edge, which a master push normally publishes." >&2
     exit 1
   fi
 fi

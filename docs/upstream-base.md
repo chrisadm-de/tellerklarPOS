@@ -79,7 +79,16 @@ Reihenfolge für den Umstieg:
 4. Erst dann die drei `image:`-Zeilen im CasaOS-Manifest auf `:2.0.0` stellen.
 5. `.deb` per `workflow_dispatch` mit `version: 2.0.0` bauen — **nachdem**
    docker-publish grün ist, sonst scheitert der Install-Test an
-   `manifest unknown` (bekannte Race, siehe `deb.yml`).
+   `manifest unknown`.
+
+Schritt 5 ist die einzige Reihenfolge, die noch zählt: eine Dispatch-Version
+pinnt genau diese Images. Ein Push auf `master`, der `packaging/deb/**`
+berührt, baut dagegen seit 2026-12-25 ein **Snapshot-Paket**
+`<package.json-Version>~edge.<sha>` mit `:edge`-Images (`deb.yml`) — es kann
+also grün werden, ohne dass ein Release existiert, und `~edge` sortiert unter
+der Release-Version, die es ablöst. Ein `master`-Push verschiebt weiterhin nur
+`:edge`/`:sha-<commit>`, nie `:latest`; veröffentlicht wird nur per Dispatch mit
+Version.
 
 ## CasaOS „Update now": behobener Fehler
 

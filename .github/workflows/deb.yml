@@ -4,6 +4,14 @@ name: Debian package
 # waits for the app to answer, reinstalls, removes and purges it (packaging/deb/test.sh). A release is published
 # only by running this workflow by hand with a version: it attaches the .deb files and SHA-256 checksums to the
 # GitHub release v<version>.
+#
+# Two kinds of package, and they pin different image tags on purpose:
+#  - release (workflow_dispatch with a version): the package version is that version, and it pins the images of the
+#    same tag, which docker-publish.yml pushed for the v<version> tag. This is the only package that is published.
+#  - snapshot (a push to master or a pull request): package version <package.json version>~edge.<sha>, pinning the
+#    moving :edge images. A master push that only touches packaging/deb/** does not trigger docker-publish.yml, so
+#    :sha-<commit> would have no image to test against; :edge is the newest thing that is really in the registry.
+#    The ~suffix sorts below the release it leads up to, so a snapshot can never outrank tellerklar_<version>.
 
 on:
   pull_request:
@@ -30,18 +38,51 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-        with: { fetch-depth: 0 } # need tags to pick the latest release
-      - name: Build both architectures
+      - name: Resolve the package version and the image tag
+        id: v
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
         run: |
-          VERSION="${{ github.event.inputs.version }}"; VERSION="${VERSION#v}"
-          # The version comes from package.json, not from `git describe`. Since the
-          # fork moved to its own 2.0.0 line, the newest reachable tag is still
-          # v1.55.0 — a describe fallback would build a package labelled 1.55.0
-          # that pins ghcr.io/...:1.55.0, i.e. older code under a number that now
-          # means something else. The tag is the release's name, not its source.
-          [ -n "$VERSION" ] || VERSION="$(node -p "require('./package.json').version")"
+          set -eu
+          VERSION="$INPUT_VERSION"; VERSION="${VERSION#v}"
+          if [ -n "$VERSION" ]; then
+            # A release: package version and image tag are the same, and docker-publish.yml must already have pushed
+            # that tag for the v<version> tag. If it has not, test.sh names the missing images in seconds.
+            IMAGE_TAG="$VERSION"
+          else
+            # No version input: a push to master or a pull request. Build a snapshot that installs :edge, so the install
+            # test runs against images that really exist instead of pinning a version nobody published.
+            # The package version must still start with a digit (dpkg), so it stays numeric and gains a ~edge.<sha>
+            # suffix; in dpkg ordering 2.0.0~edge.abc1234 sorts BELOW 2.0.0, so a snapshot never outranks the release.
+            # Never `git describe --tags` here: the newest reachable tag is still v1.55.0, which would label a 2.0.0
+            # snapshot as an older release.
+            VERSION="$(node -p "require('./package.json').version")~edge.${GITHUB_SHA::7}"
+            IMAGE_TAG=edge
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "image_tag=$IMAGE_TAG" >> "$GITHUB_OUTPUT"
+      - name: Build both architectures
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+          IMAGE_TAG: ${{ steps.v.outputs.image_tag }}
+        run: |
+          echo "package version $VERSION, images pinned to :$IMAGE_TAG"
           packaging/deb/build.sh "$VERSION"
           for f in dist/*.deb; do dpkg-deb -I "$f" | head -12; done
+      - name: Confirm the package pins the intended images
+        env:
+          IMAGE_TAG: ${{ steps.v.outputs.image_tag }}
+        run: |
+          # The split above is only useful if it did what it claims: a wrong IMAGE_TAG would otherwise surface as a
+          # pull failure on the runner, after the install has already started.
+          for f in dist/*.deb; do
+            refs=$(dpkg-deb --fsys-tarfile "$f" | tar -xO ./usr/lib/tellerklar/docker-compose.yml \
+                   | sed -n 's/^[[:space:]]*image:[[:space:]]*//p' | tr -d "\"'")
+            [ -n "$refs" ] || { echo "no image: lines in $f" >&2; exit 1; }
+            bad=$(printf '%s\n' "$refs" | grep '^ghcr\.io/' | grep -v ":$IMAGE_TAG\$" || true)
+            [ -z "$bad" ] || { echo "$f pins the wrong tag:" >&2; printf '%s\n' "$bad" >&2; exit 1; }
+          done
+          echo "all packaged images are pinned to :$IMAGE_TAG"
       - name: Scripts parse
         run: for f in packaging/deb/postinst packaging/deb/prerm packaging/deb/postrm packaging/deb/build.sh packaging/deb/test.sh; do bash -n "$f"; done
       - uses: actions/upload-artifact@v7
