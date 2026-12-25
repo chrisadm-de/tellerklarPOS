@@ -891,6 +891,29 @@ checked against the tree rather than the changelog.
   notes below them are untouched — they are upstream's history and are labelled
   as such.
 
+### 2026-12-25
+
+**TSE data printed on the receipt (KassenSichV block)**
+
+- The TSE signature, QR content, serial, transaction number and signature
+  counter were stored on `FtReceipt` and served per order, but neither receipt
+  printer drew them — a German branch had to hand-write the TSE data onto the
+  printed slip. Both `escpos-receipt.ts` and `receipt.html.ts` now print the
+  block on a paid receipt: the QR reproduces exactly the `qrCodeData` the TSE
+  signed, below it the lines an auditor reads when the camera will not scan
+  (TSE-ID, Transaktion, Sig-Zähler, Beleg-Id). Fed only for `country = 'DE'`
+  branches, only from a `SUBMITTED` SALE receipt, and never on a provisional
+  bill.
+- With the block in place the other fiscal QRs are country-gated at the print
+  payload: VERI\*FACTU only resolves for `ES` branches (the service already
+  self-gated; now the controller does not even ask) and the UPI pay-QR only
+  prints for `IN` branches even when a stray upiVpa sits in Settings. A
+  German receipt therefore prints KassenSichV and neither foreign block, as
+  the format expects.
+- 6 new specs on both printers: QR bytes plus auditor lines on the paid
+  receipt, nothing on a provisional bill, nothing without TSE data; suite
+  1039 passed.
+
 ## Unchanged from upstream
 
 - `LICENSE` — the AGPL-3.0 text is byte-identical to the canonical version from

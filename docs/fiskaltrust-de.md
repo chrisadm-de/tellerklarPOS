@@ -72,6 +72,26 @@ Alle 5 Minuten signiert `sendPending` ausstehende Belege. Weil Sandbox jetzt
   `FAILED`. `POST /v1/fiskaltrust-de/receipts/:id/requeue` stellt ihn zurück
   (auf die eigene Restaurant-Zugehörigkeit geprüft).
 
+## Auf dem Bon (KassenSichV-Block)
+
+Jeder bezahlte Verkauf einer DE-Filiale druckt die TSE-Daten direkt auf den
+Bon (Bon-Druck und HTML-Fallback, thermisch wie Browser):
+
+- Der **QR-Code** reproduziert exakt das `qrCodeData`-Datenfeld, das die TSE
+  signiert hat — nicht eine Neukodierung.
+- Darunter zeilenweise das, was ein Prüfer liest, wenn die Kamera den QR
+  nicht scannt: **TSE-ID** (Seriennummer der TSE), **Transaktion**
+  (TSE-Transaktionsnummer), **Sig-Zähler** (Signaturzähler) und, wenn
+  vorhanden, die Beleg-Identifikation der Middleware.
+- Ein **Provisonal-Bon** (vor der Zahlung herausgegeben) trägt den Block
+  nicht — es gibt nichts Signiertes, das er zeigen könnte.
+
+Nur ein `SUBMITTED`-Verkaufsbeleg liefert die Daten; ein `FAILED`-Beleg hat
+keine Signatur, und ein spanischer Browser-Druck (VERI\*FACTU) oder ein
+indischer Bezahlfall (UPI) greifen sich gegenseitig nicht ins Gehege: jeder
+Block ist über das Land der Filiale gesteuert, ein DE-Bon druckt daher
+ausschließlich den KassenSichV-Block.
+
 ## Einrichtung in Kürze
 
 1. Im fiskaltrust.Portal eine CashBox anlegen und ihr Zugriffstoken notieren.
