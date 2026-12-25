@@ -1002,6 +1002,38 @@ the same name as upstream's on different commits.
   `package.json`. Verified by extracting the step's `run` block and executing it
   with the input empty: it resolves `2.0.0`, and `bash -n` passes on the block.
 
+**Cash registers (Z_KASSE_ID) can be managed in the fiskaltrust settings**
+
+Creating, renaming and deleting a Kasse was API-only (`/v1/dsfinv-k/registers`),
+which kept the export working but put a prerequisite a German operator already
+touches behind curl. The page a German branch already uses for fiscalisation
+now carries the master data too.
+
+- `apps/web/hooks/use-cash-registers.ts` — new React Query hook: list plus
+  create/update/delete against the existing endpoints, typed off the backend's
+  `listRegisters` selection (including `_count.receipts`).
+- `apps/web/components/settings/cash-registers-card.tsx` — list with serial,
+  label, default badge, receipt count and Stamm_Kassen summary; delete is
+  disabled with an explanatory title once the register has fiscal receipts
+  (the server refuses regardless, the UI just stops promising). Empty state is
+  an explicit call to action: without a register the export cannot run and
+  receipts are filed without a Z_KASSE_ID, so the card says so instead of
+  shipping a bare "no rows" table.
+- `apps/web/components/settings/register-form-dialog.tsx` — one dialog for
+  create (serial required, mono font, hint pointing at the fiskaltrust.Portal
+  cash box) and edit (serial field shows the value but is disabled, matching
+  the server's refusal). Manufacturer/model/software fields optional, they
+  fill the Stamm_Kassen export columns.
+- `apps/web/app/(dashboard)/settings/fiskaltrust/page.tsx` — the card renders
+  between the connection form and receipt stats, same `settings.manage` gate.
+- `apps/web/lib/i18n/dictionaries/de.json`, `en.json` — 26 new keys; other
+  locales fall back to English as usual.
+- `docs/dsfinv-k.md` — the last open item ("Oberfläche … fehlt noch") is
+  checked off. The remaining exports are still API-only by design; a printed
+  ZIP needs no UI.
+- Verified: `tsc --noEmit` and `eslint` clean on the four touched files; JSON
+  dictionaries parse.
+
 ## Unchanged from upstream
 
 - `LICENSE` — the AGPL-3.0 text is byte-identical to the canonical version from

@@ -95,5 +95,6 @@ GET /api/v1/dsfinv-k/export?branchId=<id>&from=YYYY-MM-DD&to=YYYY-MM-DD[&registe
       `CashClosing` keine eigene laufende Nummer speichert. Ein nachträglich
       rückdatierter Abschluss verschiebt die Nummern der folgenden — für neue
       Installationen unkritisch, für Altdaten zu prüfen
-- [ ] Oberfläche: Kassen-Stammdaten sind über die API pflegbar; ein eigener
-      Tab in den Einstellungen fehlt noch
+- [x] Oberfläche: Kassen-Stammdaten werden im fiskaltrust-Tab der
+      Einstellungen gepflegt — Liste, Anlegen, Bearbeiten, Löschen, leere
+      Kassenliste als eigener Handlungsaufforderungs-Zustand (2026-12)

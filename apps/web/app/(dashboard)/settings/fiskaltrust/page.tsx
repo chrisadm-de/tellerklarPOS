@@ -21,6 +21,7 @@ import {
   type FtProblemCode,
 } from "@/hooks/use-fiskaltrust";
 import { ApiError } from "@/lib/api";
+import { CashRegistersCard } from "@/components/settings/cash-registers-card";
 
 const errMsg = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 
@@ -260,6 +261,7 @@ export default function FiskaltrustPage() {
       ) : (
         <>
           <ConnectionForm key={`${branchId}|${data.source}|${data.enabled}|${data.url}|${data.hasAccessToken}`} branchId={branchId} s={data} />
+          <CashRegistersCard branchId={branchId} />
           <ReceiptStats branchId={branchId} />
         </>
       )}
