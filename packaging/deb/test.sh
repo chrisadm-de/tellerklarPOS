@@ -5,6 +5,43 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); . "$here/product.conf"
 : "${DEB:?set DEB to the .deb path}"
 step() { printf '\n== %s\n' "$*"; }
+
+# The package pins ghcr.io/...:<version> for backend, web and updater. If that version was never published — a
+# version bumped in package.json without a matching v<version> tag, for example — every container fails to pull
+# with "manifest unknown". Starting the service then burns the full 120x5s wait loop below and reports only
+# "app did not answer (last code 000)", which says nothing about the cause. Resolve each image first: the same
+# mistake then fails in seconds and names the missing image.
+if [ "${SKIP_IMAGE_CHECK:-0}" = 1 ]; then
+  step "check the pinned container images exist"; echo "skipped (SKIP_IMAGE_CHECK=1)"
+else
+  step "check the pinned container images exist"
+  refs=$(dpkg-deb --fsys-tarfile "$DEB" | tar -xO "./usr/lib/$PKG/docker-compose.yml" \
+         | sed -n 's/^[[:space:]]*image:[[:space:]]*//p' | tr -d "\"'")
+  [ -n "$refs" ] || { echo "no image: lines found in the packaged docker-compose.yml" >&2; exit 1; }
+  missing=""
+  if ! command -v docker >/dev/null 2>&1; then
+    echo "docker is not installed yet; skipping the registry check (the install step brings it)"
+  else
+    for ref in $refs; do
+      if err=$(docker manifest inspect "$ref" 2>&1 >/dev/null); then
+        echo "ok       $ref"
+      elif printf '%s' "$err" | grep -qiE 'manifest unknown|not found|unknown manifest|name unknown'; then
+        # "manifest unknown" is definitive: the tag was never pushed. Any other failure
+        # (network, registry hiccup) is inconclusive and must not fail the run.
+        echo "MISSING  $ref" >&2; missing="$missing $ref"
+      else
+        echo "unknown  $ref (registry error, not counted): ${err%%$'\n'*}" >&2
+      fi
+    done
+  fi
+  if [ -n "$missing" ]; then
+    echo "not published:$missing" >&2
+    echo "The package pins the version from package.json, so it cannot install until images for that version exist." >&2
+    echo "Publish them first (git tag v<version> && git push origin v<version>), or build a version that is published." >&2
+    exit 1
+  fi
+fi
+
 step "install with the one-command installer"; DEB_FILE="$DEB" bash "$here/install-linux.sh"
 systemctl is-enabled "$PKG.service"
 [ "$(stat -c %a "/etc/$PKG/$PKG.env")" = 600 ] || { echo "env file is not mode 600" >&2; exit 1; }

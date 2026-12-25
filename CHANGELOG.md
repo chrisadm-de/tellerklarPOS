@@ -1001,6 +1001,22 @@ the same name as upstream's on different commits.
   something else, installable by customers. The fallback now reads
   `package.json`. Verified by extracting the step's `run` block and executing it
   with the input empty: it resolves `2.0.0`, and `bash -n` passes on the block.
+  **That commit alone was not enough to make the workflow green.**
+- `packaging/deb/test.sh` — the install test spent ten minutes waiting and then
+  reported only `app did not answer (last code 000)`. Cause on run
+  [#51822948183](https://github.com/chrisadm-de/tellerklarPOS/actions/runs/51822948183):
+  `2.0.0` has no tag, so `docker-publish.yml` never built it and every image the
+  package pins (`ghcr.io/.../tellerklar-{backend,web,updater}:2.0.0`) returns
+  `manifest unknown`. Nothing was wrong in the test's assertions — `test.sh`
+  contains no version reference at all, and it is byte-identical to the run that
+  passed on `232e011` with `1.55.0`. A new first step now resolves each `image:`
+  line out of the packaged `docker-compose.yml` with `docker manifest inspect`
+  and fails in seconds naming the missing images, instead of starting a service
+  that cannot pull and waiting 120×5s. `SKIP_IMAGE_CHECK=1` bypasses it. Both
+  directions measured: `tellerklar_2.0.0_amd64.deb` fails in 18s listing the
+  three missing images, `tellerklar_1.55.0_amd64.deb` passes and starts. The
+  workflow stays red on `master` until `v2.0.0` is tagged and published; that is
+  the preflight telling the truth, not a new break.
 
 **Cash registers (Z_KASSE_ID) can be managed in the fiskaltrust settings**
 
