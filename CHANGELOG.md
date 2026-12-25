@@ -944,6 +944,23 @@ the same file.
   for the first time; they were convention only. QMS-09 header bumped to 1.2,
   `stand` 2026-12-25, register row already agreed.
 
+**CasaOS: the "Update now" button called a hostname no container has**
+
+- `casaos/docker-compose.yml` — `UPDATER_URL` pointed at
+  `http://tellerklar-restaurant-pos-updater:8080`. No service key (`updater`), no
+  `container_name` (`tellerklar-updater`) and no `hostname` carries that name, and
+  the manifest declares no network `aliases` — it existed only as Compose's
+  default `<project>-<service>` alias. The rebrand `55d78bba` (2026-12-06)
+  renamed the URL but moved the containers to `tellerklar-updater`; compare
+  `git show 55d78bba^:casaos/docker-compose.yml` with
+  `git show 55d78bba:casaos/docker-compose.yml`. Every CasaOS install therefore
+  failed "Update now" on name resolution. Now `http://updater:8080`, the same
+  service name the repo-root `docker-compose.yml` and
+  `packaging/deb/docker-compose.yml` already use.
+- The button is wired correctly now but still **inert**: the updater refuses to
+  move a container off an unpinned tag (`isPinned('edge') === false`) without
+  `UPDATER_ALLOW_UNPINNED=true`. That ends when the manifest pins a version tag.
+
 ## Unchanged from upstream
 
 - `LICENSE` — the AGPL-3.0 text is byte-identical to the canonical version from

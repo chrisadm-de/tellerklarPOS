@@ -52,7 +52,7 @@ services:
       # PCs (Settings > Server Sync). Empty = sync server off.
       SYNC_API_KEY: ""
       # In-app "Update now" button (Settings > Updates) -> the updater below.
-      UPDATER_URL: "http://tellerklar-restaurant-pos-updater:8080"
+      UPDATER_URL: "http://updater:8080"
       UPDATER_TOKEN: "${UPDATER_TOKEN}"
     volumes:
       - type: bind
