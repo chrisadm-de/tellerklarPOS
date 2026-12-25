@@ -76,11 +76,22 @@ export interface ReceiptVerifactu {
   invoiceNumber: string;
 }
 
+/** KassenSichV: the TSE data a German receipt must carry (§146a AO). */
+export interface ReceiptTse {
+  qrCodeData: string;
+  receiptIdentification: string;
+  tseSerial: string;
+  transactionNumber: string;
+  signatureCounter: string;
+}
+
 export interface EscposReceiptOrder {
   /** "Scan to pay" UPI QR, printed on a bill that is not paid yet. */
   upi?: { uri: string; amountText: string; payee: string | null } | null;
   /** Spain VERI*FACTU invoice QR, printed on a paid receipt. */
   verifactu?: ReceiptVerifactu | null;
+  /** Germany KassenSichV TSE block, printed on a paid receipt. */
+  tse?: ReceiptTse | null;
   orderNumber: string;
   type: string;
   createdAt: Date;
@@ -292,6 +303,21 @@ export function buildReceiptEscPosJob({
     w.qr(order.verifactu.url);
     w.text(order.verifactu.legend, { align: 'center' });
     w.text(order.verifactu.short, { align: 'center', bold: true });
+  }
+
+  if (order.tse && !order.isProvisional) {
+    // KassenSichV: the TSE signature travels on the receipt itself. The QR
+    // reproduces exactly what the TSE signed (qrCodeData); the lines below
+    // are what an auditor reads when the camera will not scan.
+    w.rule();
+    w.text('KassenSichV', { align: 'center', bold: true });
+    w.qr(order.tse.qrCodeData);
+    w.row('TSE-ID', order.tse.tseSerial);
+    w.row('Transaktion', order.tse.transactionNumber);
+    w.row('Sig-Zähler', order.tse.signatureCounter);
+    if (order.tse.receiptIdentification) {
+      w.row('Beleg', order.tse.receiptIdentification);
+    }
   }
 
   if (order.upi && order.isProvisional) {

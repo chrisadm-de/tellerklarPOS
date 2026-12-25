@@ -73,6 +73,8 @@ import { OrdersDuesService, type DuesStatus } from './orders-dues.service';
 import { buildKotHtml } from './kot.html';
 import { buildReceiptHtml } from './receipt.html';
 import { VerifactuService } from '../verifactu/verifactu.service';
+import { FiskaltrustDeService } from '../fiskaltrust-de/fiskaltrust-de.service';
+import type { ReceiptTse } from './escpos-receipt';
 
 type ReceiptData = Awaited<ReturnType<OrdersService['getReceiptData']>>;
 
@@ -182,10 +184,48 @@ function toEscposOrder(
   };
 }
 
+/**
+ * The per-country fiscal blocks of one bill.
+ *
+ * Germany: the KassenSichV TSE data a paid receipt must carry. Only a
+ * submitted SALE receipt qualifies — a FAILED row has no signature to print,
+ * and the DSFinV-K export already records it as an AVBelegabbruch.
+ * Spain: VERI*FACTU is resolved by the caller below (it is async there).
+ * Everything returned here is null for any other country, so a non-DE/ES
+ * branch prints neither block and UPI only ever prints for India.
+ */
+async function fiscalBlocksFor(
+  order: ReceiptData,
+  country: string,
+  isProvisional: boolean,
+  deps: {
+    fiskaltrustDe: FiskaltrustDeService;
+    verifactu: VerifactuService;
+  },
+) {
+  if (isProvisional) {
+    // A bill handed over before payment: nothing was signed or invoiced yet.
+    return { tse: null as ReceiptTse | null, verifactu: null };
+  }
+  const [tse, verifactu] = await Promise.all([
+    country === 'DE'
+      ? deps.fiskaltrustDe.getReceiptData(order.id)
+      : Promise.resolve(null),
+    country === 'ES'
+      ? deps.verifactu.qrForOrder(order.id)
+      : Promise.resolve(null),
+  ]);
+  if (!verifactu) return { tse, verifactu: null };
+  return { tse, verifactu };
+}
+
 // "Scan to pay" UPI QR for a bill that is not settled yet, when the
 // restaurant has a UPI id (Settings). Null otherwise.
 function upiFor(order: ReceiptData, overrides: BillOverrides) {
   const r = order.branch.restaurant;
+  // UPI is an Indian payment rail: a restaurant outside India never gets
+  // the block, even when a stray upiVpa is set in Settings.
+  if (order.branch.country !== 'IN') return null;
   return upiForBill({
     currency: r.currency,
     vpa: r.upiVpa,
@@ -229,6 +269,7 @@ export class OrdersController {
     private readonly branchAccess: BranchAccessService,
     private readonly kotPrint: KotPrintService,
     private readonly verifactu: VerifactuService,
+    private readonly fiskaltrustDe: FiskaltrustDeService,
     private readonly billShare: BillShareService,
     private readonly dues: OrdersDuesService,
   ) {}
@@ -581,9 +622,12 @@ export class OrdersController {
       },
       order: {
         ...toEscposOrder(order, overrides),
-        verifactu: overrides.isProvisional
-          ? null
-          : await this.verifactu.qrForOrder(order.id),
+        ...(await fiscalBlocksFor(
+          order,
+          order.branch.country,
+          overrides.isProvisional,
+          { fiskaltrustDe: this.fiskaltrustDe, verifactu: this.verifactu },
+        )),
         upi: upiFor(order, overrides),
       },
     });
@@ -807,9 +851,12 @@ export class OrdersController {
       },
       order: {
         ...toEscposOrder(order, overrides),
-        verifactu: overrides.isProvisional
-          ? null
-          : await this.verifactu.qrForOrder(order.id),
+        ...(await fiscalBlocksFor(
+          order,
+          order.branch.country,
+          overrides.isProvisional,
+          { fiskaltrustDe: this.fiskaltrustDe, verifactu: this.verifactu },
+        )),
         upi: upiFor(order, overrides),
       },
       profile,

@@ -399,6 +399,81 @@ describe('VERI*FACTU QR on the receipt', () => {
   });
 });
 
+describe('KassenSichV TSE block on the receipt', () => {
+  const tse = {
+    qrCodeData:
+      'V0;TSE-E2E-SERIAL-001;1189;1071;_Z_1;2026-12-21T18:30:00.000Z;2026-12-21T18:30:05.000Z;5,60;3,80;v3;TSS;DE-BER-000;AAF;',
+    receiptIdentification: '#2026-12-21-183005',
+    tseSerial: 'TSE-E2E-SERIAL-001',
+    transactionNumber: '1189',
+    signatureCounter: '1071',
+  };
+  const job = (o: typeof order & { isProvisional?: boolean }) => {
+    const { buffer } = buildReceiptEscPosJob({
+      restaurantName: 'Test Cafe',
+      currency: 'EUR',
+      branch,
+      order: { ...order, ...o, tse },
+      profile: resolveProfile({ paperWidthMm: 80 }),
+      ...fmt,
+    });
+    return { buffer, text: readJob(buffer).text };
+  };
+
+  it('prints the QR and the auditor lines on a paid receipt', () => {
+    const { buffer, text } = job(order);
+    // The QR reproduces exactly what the TSE signed.
+    const len = tse.qrCodeData.length + 3;
+    expect(
+      buffer.includes(
+        Buffer.concat([
+          Buffer.from([
+            0x1d,
+            0x28,
+            0x6b,
+            len & 0xff,
+            len >> 8,
+            0x31,
+            0x50,
+            0x30,
+          ]),
+          Buffer.from(tse.qrCodeData),
+        ]),
+      ),
+    ).toBe(true);
+    expect(
+      buffer.includes(
+        Buffer.from([0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x51, 0x30]),
+      ),
+    ).toBe(true);
+    expect(text).toContain('KassenSichV');
+    expect(text).toContain(tse.tseSerial);
+    expect(text).toContain('1189');
+    expect(text).toContain('1071');
+    expect(text).toContain('#2026-12-21-183005');
+  });
+
+  it('prints no TSE block on a bill handed over before payment', () => {
+    const { buffer, text } = job({ ...order, isProvisional: true });
+    expect(buffer.includes(Buffer.from([0x1d, 0x28, 0x6b]))).toBe(false);
+    expect(text).not.toContain('KassenSichV');
+    expect(text).not.toContain(tse.tseSerial);
+  });
+
+  it('prints no TSE block when the receipt has none', () => {
+    const buffer = buildReceiptEscPosJob({
+      restaurantName: 'Test Cafe',
+      currency: 'EUR',
+      branch,
+      order,
+      profile: resolveProfile({ paperWidthMm: 80 }),
+      ...fmt,
+    }).buffer;
+    expect(buffer.includes(Buffer.from([0x1d, 0x28, 0x6b]))).toBe(false);
+    expect(readJob(buffer).text).not.toContain('KassenSichV');
+  });
+});
+
 describe('test slip', () => {
   it('prints a column ruler and the code page sample', () => {
     const { text } = readJob(

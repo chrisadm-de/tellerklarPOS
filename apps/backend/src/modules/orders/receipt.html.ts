@@ -15,7 +15,11 @@
 
 import { moneyFormatter } from '../../common/money';
 import { qrSvg } from '../verifactu/verifactu.qr';
-import { receiptMethodLabel, type ReceiptVerifactu } from './escpos-receipt';
+import {
+  receiptMethodLabel,
+  type ReceiptTse,
+  type ReceiptVerifactu,
+} from './escpos-receipt';
 
 /** Stored JSON string[] of terminal-slip lines; [] when absent/malformed. */
 function parseSlipLines(json: string | null | undefined): string[] {
@@ -53,6 +57,8 @@ interface ReceiptOrder {
   upi?: { uri: string; amountText: string; payee: string | null } | null;
   /** Spain VERI*FACTU invoice QR, printed on a paid receipt. */
   verifactu?: ReceiptVerifactu | null;
+  /** Germany KassenSichV TSE block, printed on a paid receipt. */
+  tse?: ReceiptTse | null;
   orderNumber: string;
   type: string;
   createdAt: Date;
@@ -300,6 +306,11 @@ export function buildReceiptHtml({
     ${
       order.verifactu && !order.isProvisional
         ? `<hr class="rule"><div class="vf"><strong>Factura simplificada ${esc(order.verifactu.invoiceNumber)}</strong><div>${esc(order.verifactu.heading)}</div>${qrSvg(order.verifactu.url, '35mm')}<div>${esc(order.verifactu.legend)}</div><strong>${esc(order.verifactu.short)}</strong></div>`
+        : ''
+    }
+    ${
+      order.tse && !order.isProvisional
+        ? `<hr class="rule"><div class="vf"><strong>KassenSichV</strong>${qrSvg(order.tse.qrCodeData, '35mm')}<table class="totals"><tr><td>TSE-ID</td><td class="num">${esc(order.tse.tseSerial)}</td></tr><tr><td>Transaktion</td><td class="num">${esc(order.tse.transactionNumber)}</td></tr><tr><td>Sig-Zähler</td><td class="num">${esc(order.tse.signatureCounter)}</td></tr>${order.tse.receiptIdentification ? `<tr><td>Beleg</td><td class="num">${esc(order.tse.receiptIdentification)}</td></tr>` : ''}</table></div>`
         : ''
     }
     ${

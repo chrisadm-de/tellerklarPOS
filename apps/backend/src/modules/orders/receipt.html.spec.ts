@@ -85,3 +85,38 @@ describe('receipt HTML with VERI*FACTU', () => {
     ).not.toContain('QR tributario');
   });
 });
+
+describe('receipt HTML with the KassenSichV TSE block', () => {
+  const tse = {
+    qrCodeData:
+      'V0;TSE-E2E-SERIAL-001;1189;1071;_Z_1;2026-12-21T18:30:00.000Z;2026-12-21T18:30:05.000Z;5,60;3,80;v3;TSS;DE-BER-000;AAF;',
+    receiptIdentification: '#2026-12-21-183005',
+    tseSerial: 'TSE-E2E-SERIAL-001',
+    transactionNumber: '1189',
+    signatureCounter: '1071',
+  };
+
+  it('prints the QR and the auditor rows on a paid receipt', () => {
+    const html = buildReceiptHtml({
+      ...base,
+      order: { ...base.order, tse },
+    });
+    expect(html).toContain('KassenSichV');
+    expect(html).toContain('TSE-E2E-SERIAL-001');
+    expect(html).toContain('1189');
+    expect(html).toContain('1071');
+    expect(html).toContain('#2026-12-21-183005');
+    expect(html).toContain('<svg');
+    expect(html).toContain('width="35mm"');
+  });
+
+  it('omits it on a provisional bill and without TSE data', () => {
+    expect(buildReceiptHtml(base)).not.toContain('KassenSichV');
+    expect(
+      buildReceiptHtml({
+        ...base,
+        order: { ...base.order, tse, isProvisional: true },
+      }),
+    ).not.toContain('KassenSichV');
+  });
+});
