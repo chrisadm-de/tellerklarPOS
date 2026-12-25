@@ -993,6 +993,14 @@ the same name as upstream's on different commits.
   plainly that the images are still `:edge`. They stay `:edge` on purpose:
   pinning `:2.0.0` before the first publish would break every install made from
   the raw manifest URL.
+- `.github/workflows/deb.yml` — the fallback for a run without a `version`
+  input read `git describe --tags --abbrev=0`, which still resolves to `v1.55.0`
+  because no tag exists on the 2.0.0 line yet. A push to `master` touching
+  `packaging/deb/**` would therefore have built `tellerklar_1.55.0_*.deb`
+  pinning `ghcr.io/...:1.55.0` — old code under a number that now means
+  something else, installable by customers. The fallback now reads
+  `package.json`. Verified by extracting the step's `run` block and executing it
+  with the input empty: it resolves `2.0.0`, and `bash -n` passes on the block.
 
 ## Unchanged from upstream
 

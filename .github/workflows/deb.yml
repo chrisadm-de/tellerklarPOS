@@ -34,7 +34,12 @@ jobs:
       - name: Build both architectures
         run: |
           VERSION="${{ github.event.inputs.version }}"; VERSION="${VERSION#v}"
-          [ -n "$VERSION" ] || VERSION="$(git describe --tags --abbrev=0 | sed 's/^v//')"
+          # The version comes from package.json, not from `git describe`. Since the
+          # fork moved to its own 2.0.0 line, the newest reachable tag is still
+          # v1.55.0 — a describe fallback would build a package labelled 1.55.0
+          # that pins ghcr.io/...:1.55.0, i.e. older code under a number that now
+          # means something else. The tag is the release's name, not its source.
+          [ -n "$VERSION" ] || VERSION="$(node -p "require('./package.json').version")"
           packaging/deb/build.sh "$VERSION"
           for f in dist/*.deb; do dpkg-deb -I "$f" | head -12; done
       - name: Scripts parse
