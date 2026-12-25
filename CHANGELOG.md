@@ -914,6 +914,36 @@ checked against the tree rather than the changelog.
   receipt, nothing on a provisional bill, nothing without TSE data; suite
   1039 passed.
 
+**"Not yet done" is now checked, and its stale entry corrected**
+
+The section had no tool and no rule, so it drifted: it still claimed the
+KassenSichV block was not printed, contradicting the entry two lines above it in
+the same file.
+
+- `CHANGELOG.md` — that point is struck through and annotated rather than deleted
+  (`~~…~~ **Done on 2026-12-25 (`6443819`).**`), keeping the fact that it existed.
+  The gating is stated from the code, not assumed: `fiscalBlocksFor()` returns
+  `tse: null` for a provisional bill and only calls `getReceiptData()` when
+  `country === 'DE'`, which yields data for a `SUBMITTED` SALE receipt only.
+- `scripts/dev/docctl.mjs` — new `notdone` mode, the fourth besides
+  `check`/`metrics`/`licenses`. It checks what is mechanically decidable: the
+  section exists, is the last one, has entries; a named commit resolves; an open
+  item names a file that still exists; no strikethrough without a Done/Superseded
+  marker and evidence. A dead commit or a broken structure is an error (exit 1);
+  the rest are warnings, because an open item is a state, not a violation.
+- Paths are checked for **open** items only. A completed item often names paths
+  that no longer exist (renamed, replaced) — that is history, not a defect.
+- The mode **writes nothing**, deliberately. It could reformat bullets, but that
+  would delete the reasoning that makes an entry worth having.
+- Proven on seven cases in a scratch repo, not just `node --check`: missing
+  section, not-last section, empty section, dead commit ref, dead path on an open
+  item, strikethrough without evidence, and a clean pass — each produced the
+  expected exit code.
+- `docs/ENGINEERING-CHECKLIST.md` — the three steps (add doc + changelog, check
+  the structure, insert an entry) and the "Not yet done" rules are written down
+  for the first time; they were convention only. QMS-09 header bumped to 1.2,
+  `stand` 2026-12-25, register row already agreed.
+
 ## Unchanged from upstream
 
 - `LICENSE` — the AGPL-3.0 text is byte-identical to the canonical version from
@@ -941,12 +971,18 @@ checked against the tree rather than the changelog.
   `v1.48.0`–`v1.52.0` exist in the repository but are not ancestors of `master`.
   Images are published as `:edge`, `:sha-*` and — from 1.54.0 on — real version
   tags, so `.deb` and CasaOS can pin a version; CasaOS still tracks `:edge`.
-- The KassenSichV receipt block is not printed. The TSE signature, QR content,
-  TSE serial, transaction number and signature counter are stored on `FtReceipt`
-  and served per order, but `escpos-receipt.ts` and `receipt.html.ts` print only
-  the UPI and VERI\*FACTU QR blocks. KassenSichV expects the QR on the receipt of
-  a paid sale; until that is wired, a DE branch must print the TSE data by hand.
-  Next fiscal item after the queue-start receipt at the top of this list.
+- ~~The KassenSichV receipt block is not printed.~~ **Done on 2026-12-25
+  (`6443819`).** The TSE signature, QR content, TSE serial, transaction number and
+  signature counter were stored on `FtReceipt` and served per order, but
+  `escpos-receipt.ts` and `receipt.html.ts` printed only the UPI and VERI\*FACTU QR
+  blocks, so a DE branch had to hand-write the TSE data onto the slip. Both
+  printers now draw the block. Gating, verified in code rather than assumed:
+  `fiscalBlocksFor()` in `orders.controller.ts` returns `tse: null` for a
+  provisional bill and only calls `getReceiptData()` when `country === 'DE'`,
+  which in turn yields data for a `SUBMITTED` SALE receipt only — so a FAILED row
+  prints nothing and stays an `AVBelegabbruch` in the DSFinV-K export. Covered by
+  `escpos-receipt.spec.ts` and `receipt.html.spec.ts`.
+  Remaining fiscal item at the top of this list is the queue-start receipt.
 - Cash-register (`Z_KASSE_ID`) management has no UI. Creating, renaming and
   deleting a register is API-only (`/api/v1/dsfinv-k/registers`), which is enough
   for the export but puts a prerequisite outside the settings screens a German

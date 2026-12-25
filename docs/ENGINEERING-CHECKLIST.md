@@ -1,6 +1,6 @@
 # Engineering checklist
 
-<!-- qms: id=QMS-09 version=1.1 stand=2026-12-17 autor=CChristinidis freigabe=CChristinidis naechste-pruefung=2027-12-17 -->
+<!-- qms: id=QMS-09 version=1.2 stand=2026-12-25 autor=CChristinidis freigabe=CChristinidis naechste-pruefung=2027-12-17 -->
 
 Status: **Verified** = run and observed · **Tested** = automated tests pass ·
 **Implemented** = code written, not run end to end · **Existing** = predates this
@@ -53,3 +53,99 @@ Artefakt `qms-metrics` gesichert (90 Tage).
 | App-wide: error messages were invisible (`toast.*` with no Toaster mounted; 147 error calls in 61 files) | Fixed + verified | `lib/toast.ts`: errors show, success/info/warning stay silent as before (the 1.3.0 decision). Browser: a rejected webhook URL now shows its message. To restore success popups, make `success` call sonner |
 | Cash register open/close reconciliation | Open | `Shift` model exists, not audited |
 | Browser verification of every screen | Partial | Dashboard, POS, Orders, Customer detail driven in Chrome via Playwright; the other screens not yet |
+
+## Changelog: drei Schritte und die Regeln dahinter
+
+`CHANGELOG.md` ist **nicht gelenkt** — bewusst: „ein Changelog ist eine Historie,
+kein freigabepflichtiges Verfahren" (`docs/QMS-DOKUMENTENLENKUNG.md`, Abschnitt 1).
+Es trägt keine Kopfzeile, steht nicht im Register und wird von `docctl check` nicht
+angefasst. Was es trägt, ist AGPL-3.0 §5(a): welche Dateien wann geändert wurden.
+
+Deshalb gibt es hier keine Zeilennummern zum Einfügen, sondern drei Schritte und
+ein Werkzeug für den letzten davon.
+
+### 1. Doku und Changelog ergänzen
+
+Zwei Vorgänge mit unterschiedlicher Strenge:
+
+**Gelenktes Dokument** (steht im Register):
+
+1. Inhalt ändern.
+2. `stand=` auf heute, `version=` hochzählen.
+3. `naechste-pruefung=` in Kopfzeile **und** Registerzeile gleich halten — sonst
+   meldet `docctl check` einen Widerspruch als **Fehler**.
+4. `node scripts/dev/docctl.mjs check` laufen lassen.
+
+**Changelog:** Freitext, kein Gate. Jeder Eintrag nennt die geänderten Pfade und
+ist auf Englisch, weil die Datei durchgehend englisch ist. Die Abschnitte stehen
+in dieser Reihenfolge: `## Fork changes` → `## Unchanged from upstream` →
+`## Not yet done`.
+
+### 2. Changelog-Struktur prüfen
+
+```sh
+grep -n "^### 20" CHANGELOG.md | tail -6   # Datumsabschnitte, aufsteigend?
+grep -n "^## "   CHANGELOG.md              # die drei Hauptabschnitte
+node scripts/dev/docctl.mjs notdone         # Regeln für "Not yet done"
+git log --oneline <letzter-eintrag>..HEAD   # Commits ohne Eintrag?
+```
+
+Vier Dinge, die kein Werkzeug prüft und die deshalb von Hand entschieden werden:
+
+- **Datumsabschnitte sind aufsteigend.** Ein Eintrag für den 23. gehört vor den
+  24., nicht ans Ende.
+- **Neue Tage kommen vor `## Unchanged from upstream`**, nicht dahinter.
+- **Nicht jeder Commit braucht einen Eintrag.** Wer seinen Eintrag im selben
+  Commit mitbringt, hat ihn bereits — `git log` zeigt das, wenn der Commit
+  `CHANGELOG.md` berührt.
+- **Gleicher Tag = bestehender Abschnitt.** Ein zweiter `### 2026-12-25` wäre
+  falsch; der Eintrag wird eingehängt.
+
+### 3. Changelog-Eintrag einfügen
+
+Textanker statt Zeilennummern, weil Nummern verrutschen, sobald jemand anders die
+Datei anfasst — und mit Zählprüfung, weil ein verfehlter Anker sonst still nichts
+einfügt:
+
+```python
+old = '''<letzte Zeile des Vorgängerabschnitts>\n\n## Unchanged from upstream'''
+new = '''<letzte Zeile des Vorgängerabschnitts>\n\n### 2026-12-25\n…\n\n## Unchanged from upstream'''
+assert s.count(old) == 1, s.count(old)   # der wichtigste Teil
+s = s.replace(old, new)
+```
+
+Danach gegenlesen (`sed -n '/^### 2026-12-25/,/^## Unchanged/p' CHANGELOG.md`) und
+jede Behauptung nachmessen — Zahlen aus Commit-Messages sind Behauptungen, keine
+Messungen.
+
+### 4. „Not yet done" aktualisieren
+
+Dieser Abschnitt ist Prosa mit Begründung („warum offen", „wo es weitergeht").
+Zwei Regeln, die aus der Datei selbst stammen:
+
+- **Abarbeiten heißt kommentieren, nicht löschen.** Ein erledigter Punkt wird
+  durchgestrichen und mit Datum und Commit belegt:
+  `~~Alter Text.~~ **Done on 2026-12-25 (`6443819`).**` Das erhält die Information,
+  dass es den Punkt gab, und zeigt den Fortschritt.
+- **Jeder Punkt nennt eine Datei, einen Commit oder eine gemessene Zahl.** Eine
+  Behauptung ohne Beleg ist eine Meinung.
+
+`node scripts/dev/docctl.mjs notdone` prüft, was mechanisch entscheidbar ist:
+
+| Prüfung | Ergebnis |
+|---|---|
+| Abschnitt fehlt / nicht der letzte / ohne Einträge | **Fehler** (exit 1) |
+| Genannter Commit existiert nicht | **Fehler** |
+| Offener Punkt nennt eine Datei, die es nicht gibt | Warnung |
+| Punkt nennt weder Datei noch Commit | Warnung |
+| Durchgestrichen ohne „Done/Superseded" und Beleg | Warnung |
+
+Dateipfade werden nur bei **offenen** Punkten geprüft: ein abgeschlossener Punkt
+nennt oft Pfade, die es so nicht mehr gibt (umbenannt, ersetzt) — das ist
+Historie, kein Mangel. Erledigte Punkte bleiben von der Pfadprüfung ausgenommen,
+sonst würde jeder Abschluss eine Warnung erzeugen.
+
+Das Werkzeug **schreibt nichts**. Es könnte Bullets umformulieren, aber genau
+dadurch würde die Begründung verlorengehen, die den Eintrag wertvoll macht.
+Ein offener Punkt ist ein Zustand, kein Verstoß — deshalb sind die meisten
+Befunde Warnungen und kein rotes Gate.

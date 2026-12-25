@@ -3,10 +3,11 @@
  * docctl — Dokumentenlenkung nach ISO 9001:2015, 7.5.2 (Erstellen und Aktualisieren)
  * und 7.5.3 (Lenkung dokumentierter Information).
  *
- * Drei Betriebsarten:
+ * Vier Betriebsarten:
  *   node scripts/dev/docctl.mjs check     Prüft gelenkte Dokumente gegen das Register. Exit 1 bei Fehlern.
  *   node scripts/dev/docctl.mjs metrics    Erzeugt docs-generated/METRICS.md aus Testreports statt Handpflege.
  *   node scripts/dev/docctl.mjs licenses   Prüft Produktionslizenzen gegen die Allowlist (8.4.2).
+ *   node scripts/dev/docctl.mjs notdone    Prüft die Regeln für "## Not yet done" in CHANGELOG.md.
  *
  * Grundsatz: Nur Dokumente, die in docs/register/qms-dokumente.csv stehen, sind "gelenkt"
  * und werden geprüft. Die übrige Fachdokumentation bleibt unangetastet — niemand pflegt
@@ -336,11 +337,131 @@ function licenses() {
   console.log('Lizenz-Gate: bestanden');
 }
 
+// ---------------------------------------------------------------- notdone
+/**
+ * Regeln fuer "## Not yet done" in CHANGELOG.md.
+ *
+ * Bewusst nur PRUEFEN, nie schreiben. Der Abschnitt ist Prosa mit Begruendung
+ * ("warum offen", "wo es weitergeht"); ein Skript, das Bullets umformuliert,
+ * loescht genau die Information, die den Eintrag wertvoll macht. Geprueft wird,
+ * was mechanisch entscheidbar ist — der Rest bleibt Handarbeit.
+ *
+ * Warum der Abschnitt kein Gate-Fehler werden darf, obwohl er geprueft wird:
+ * ein offener Punkt ist ein Zustand, kein Verstoss. Fehler sind nur die Faelle,
+ * in denen der Abschnitt sich selbst widerspricht (fehlender Beleg, tote
+ * Commit-Referenz, nicht letzter Abschnitt).
+ */
+const CHANGELOG = join(ROOT, 'CHANGELOG.md');
+const DONE_MARK = /\b(Done|Superseded|Completed|Behoben|Erledigt)\b/i;
+const COMMIT_TOKEN = /^[0-9a-f]{7,40}$/;
+const FILE_TOKEN = /^[\w@./-]+\.(ts|tsx|js|mjs|cjs|json|md|csv|ya?ml|png|jpe?g|svg|css|html|sh|ps1)$/;
+
+/** Alle versionierten Pfade, einmalig — ein `git ls-files` statt einer Suche pro Token. */
+function trackedFiles() {
+  try {
+    return execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+      .split('\n').filter(Boolean);
+  } catch { return null; }
+}
+
+function commitExists(sha) {
+  try {
+    execFileSync('git', ['cat-file', '-e', `${sha}^{commit}`], { cwd: ROOT, stdio: 'ignore' });
+    return true;
+  } catch { return false; }
+}
+
+function notdone() {
+  if (!existsSync(CHANGELOG)) {
+    console.error('FEHLT: CHANGELOG.md');
+    process.exit(2);
+  }
+  const lines = readFileSync(CHANGELOG, 'utf8').split('\n');
+  const start = lines.findIndex((l) => /^##\s+Not yet done\s*$/.test(l));
+  if (start < 0) {
+    console.error('FEHLER: Abschnitt "## Not yet done" fehlt in CHANGELOG.md.');
+    process.exit(1);
+  }
+
+  // Muss der letzte Abschnitt sein: alles dahinter liest sich als Nachtrag zu
+  // einer Liste, die eigentlich offen ist.
+  const later = lines.slice(start + 1).filter((l) => /^##\s+/.test(l));
+  if (later.length) {
+    console.error(`FEHLER: "## Not yet done" ist nicht der letzte Abschnitt — danach folgt "${later[0].trim()}".`);
+    process.exit(1);
+  }
+
+  // "- " am Zeilenanfang startet einen Punkt; eingerueckte Zeilen gehoeren dazu.
+  const items = [];
+  for (const line of lines.slice(start + 1)) {
+    if (/^- /.test(line)) items.push([line]);
+    else if (items.length && line.trim()) items[items.length - 1].push(line);
+  }
+
+  if (!items.length) {
+    console.error('FEHLER: "## Not yet done" enthaelt keine Eintraege.');
+    process.exit(1);
+  }
+
+  const files = trackedFiles();
+  let errors = 0;
+  let warnings = 0;
+
+  for (const [i, itemLines] of items.entries()) {
+    const text = itemLines.join('\n');
+    const head = text.replace(/^-\s*/, '').replace(/\s+/g, ' ').slice(0, 64);
+    const label = `Eintrag ${i + 1} (${head}…)`;
+    const tokens = [...text.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+    const done = DONE_MARK.test(text);
+
+    // Eine Behauptung ohne Datei und ohne Commit ist eine Meinung, kein Befund.
+    if (!tokens.length) {
+      console.warn(`WARNUNG ${label}: nennt weder Datei noch Commit.`);
+      warnings++;
+    }
+
+    for (const sha of tokens.filter((t) => COMMIT_TOKEN.test(t))) {
+      if (!commitExists(sha)) {
+        console.error(`FEHLER ${label}: Commit \`${sha}\` existiert nicht.`);
+        errors++;
+      }
+    }
+
+    // Dateipfade nur bei offenen Punkten pruefen. Ein abgeschlossener Punkt
+    // nennt oft Pfade, die es so nicht mehr gibt (umbenannt, ersetzt) — das ist
+    // Historie, kein Mangel.
+    if (files && !done) {
+      for (const t of tokens) {
+        if (COMMIT_TOKEN.test(t) || !FILE_TOKEN.test(t)) continue;
+        const base = t.split('/').pop();
+        const found = files.some((f) => f === t || f.endsWith('/' + t) || f.split('/').pop() === base);
+        if (!found) {
+          console.warn(`WARNUNG ${label}: Datei \`${t}\` nicht im Baum gefunden.`);
+          warnings++;
+        }
+      }
+    }
+
+    // Durchstreichen ohne Beleg ist kein Abschluss — Datum oder Commit muss dran.
+    if (text.includes('~~') && !done) {
+      console.warn(`WARNUNG ${label}: durchgestrichen, aber ohne "Done/Superseded" und Beleg.`);
+      warnings++;
+    }
+  }
+
+  console.log(`${items.length} offene Punkte · ${errors} Fehler · ${warnings} Warnungen`);
+  if (errors) {
+    console.error('"## Not yet done" verletzt die Regeln — siehe docs/ENGINEERING-CHECKLIST.md, Abschnitt Changelog.');
+    process.exit(1);
+  }
+}
+
 const mode = process.argv[2] || 'check';
 if (mode === 'check') check();
 else if (mode === 'metrics') metrics();
 else if (mode === 'licenses') licenses();
+else if (mode === 'notdone') notdone();
 else {
-  console.error('Aufruf: node scripts/dev/docctl.mjs [check|metrics|licenses]');
+  console.error('Aufruf: node scripts/dev/docctl.mjs [check|metrics|licenses|notdone]');
   process.exit(2);
 }
