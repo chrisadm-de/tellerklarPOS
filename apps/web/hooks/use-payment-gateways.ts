@@ -174,6 +174,8 @@ export interface ActiveGateway {
   name: string;
   mode: GatewayMode;
   requiresCustomerPhone: boolean;
+  /** True only for gateways with a server-side card simulator (Stripe Terminal). */
+  simulatesCard?: boolean;
 }
 
 /** The gateway the POS may offer, or null when none is switched on. */

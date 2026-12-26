@@ -3819,6 +3819,7 @@
   "Simulate card tap": "Simula il tocco della carta",
   "Could not simulate the card": "Impossibile simulare la carta",
   "Test mode only: makes the simulated reader tap a card, so you can run the whole flow without hardware.": "Solo in modalità test: fa toccare una carta al lettore simulato per provare l'intero flusso senza hardware.",
+  "Test mode: complete the payment on the simulated {name} reader in your browser. This bill closes by itself once the reader reports the result.": "Modalità test: completa il pagamento sul lettore {name} simulato nel browser. Il conto si chiude da solo non appena il lettore comunica l'esito.",
   "fiskaltrust (KassenSichV)": "fiskaltrust (KassenSichV)",
   "Every paid sale at a German branch is signed by the TSE through fiskaltrust.Middleware. Enter the CashBox details from the fiskaltrust.Portal here; they are stored per branch and the access token is encrypted.": "Ogni vendita pagata in una filiale tedesca viene firmata dalla TSE tramite fiskaltrust.Middleware. Inserisci qui i dati della CashBox dal fiskaltrust.Portal; vengono salvati per filiale e il token di accesso è cifrato.",
   "These values come from this branch.": "Questi valori provengono da questa filiale.",

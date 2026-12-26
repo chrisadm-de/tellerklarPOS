@@ -20,6 +20,7 @@ import {
   type VerifiedWebhook,
 } from './adapter';
 import { gatewayFetch } from './http';
+import { toMinor } from '../money';
 
 const API = 'https://api.sumup.com';
 
@@ -81,6 +82,19 @@ function stateOf(s: ReaderCheckout['status']): RemoteStatus['state'] {
 }
 
 /**
+ * The transaction resource's own status vocabulary
+ * (SUCCESSFUL / FAILED / CANCELLED / PENDING / REFUNDED). A refunded charge was
+ * paid and settled earlier, so it still maps to PAID: re-reading it must never
+ * un-settle a bill.
+ */
+function transactionStateOf(s: string | undefined): RemoteStatus['state'] {
+  if (s === 'SUCCESSFUL' || s === 'REFUNDED') return 'PAID';
+  if (s === 'FAILED') return 'FAILED';
+  if (s === 'CANCELLED') return 'EXPIRED';
+  return 'PENDING';
+}
+
+/**
  * The Cloud API checkout response carries card_type (credit/debit) for the
  * charge, but the four PAN digits and the auth code live on the
  * transaction resource, not the checkout. Only a successful checkout is
@@ -99,6 +113,45 @@ function terminalDetails(
     authorizationCode: tx.auth_code ?? null,
     readerId: readerId ?? checkout?.reader_serial_number ?? null,
     chargedAt: tx.timestamp ?? null,
+  };
+}
+
+/**
+ * One transaction lookup by our client_transaction_id, which is what the 201
+ * Create Checkout body guarantees. SumUp answers 404 while the reader has not
+ * created the transaction yet — that means "not settled yet", never "failed",
+ * so it returns null and the caller reports PENDING.
+ */
+async function fetchTransaction(
+  ctx: GatewayContext,
+  providerRef: string,
+): Promise<SumUpTransaction | null> {
+  const mc = merchant(ctx);
+  try {
+    return await gatewayFetch<SumUpTransaction>(
+      `${API}/v2.1/merchants/${mc}/transactions?client_transaction_id=${encodeURIComponent(providerRef)}`,
+      { headers: auth(ctx) },
+    );
+  } catch (e) {
+    // A 404 is a real answer (no such transaction yet). Anything else — a
+    // timeout, a 5xx, a rate limit — says nothing about the payment and must
+    // stay ambiguous, so it propagates and the service keeps the row as is.
+    if ((e as GatewayError).status === 404) return null;
+    throw e;
+  }
+}
+
+/** Nothing is known about the charge yet: no amount, and never a settlement. */
+function pendingRemote(): RemoteStatus {
+  return {
+    state: 'PENDING',
+    paidMinor: 0,
+    requestedMinor: 0,
+    currency: '',
+    reference: null,
+    providerPaymentId: null,
+    cardFunding: null,
+    cardTerminal: null,
   };
 }
 
@@ -212,46 +265,84 @@ export const sumupAdapter: PaymentGatewayAdapter = {
 
   async fetchStatus(ctx, providerRef): Promise<RemoteStatus> {
     const mc = merchant(ctx);
-    // The checkout path takes the checkout_id, while providerRef is the
-    // client_transaction_id (the only id guaranteed in the 201 body). SumUp
-    // documents both values as equal for a reader checkout it created, so the
-    // client_transaction_id addresses the same checkout.
-    const path = `/v0.1/merchants/${mc}/readers/${encodeURIComponent(ctx.credentials.readerId)}/checkout/${encodeURIComponent(providerRef)}`;
-    // The GET body is wrapped in `data` (the POST 201 body is too).
-    const res = await gatewayFetch<{ data?: ReaderCheckout }>(`${API}${path}`, {
-      headers: auth(ctx),
-    });
-    const s = res.data ?? {};
-    const state = stateOf(s.status);
-    const requested = s.total_amount?.value ?? 0;
-    const status: RemoteStatus = {
+    const readerId = encodeURIComponent(ctx.credentials.readerId);
+    // The checkout resource is addressed by ITS OWN checkout_id, while
+    // providerRef is the client_transaction_id — SumUp documents the two as
+    // separate fields ("unique identifier for the checkout" vs "associated
+    // with the checkout"). When they differ the checkout lookup answers 404
+    // even though the charge exists, so a 404 falls through to the
+    // transaction resource instead of leaving the payment stuck at CREATED.
+    try {
+      const path = `/v0.1/merchants/${mc}/readers/${readerId}/checkout/${encodeURIComponent(providerRef)}`;
+      // The GET body is wrapped in `data` (the POST 201 body is too).
+      const res = await gatewayFetch<{ data?: ReaderCheckout }>(
+        `${API}${path}`,
+        { headers: auth(ctx) },
+      );
+      const s = res.data ?? {};
+      const state = stateOf(s.status);
+      const requested = s.total_amount?.value ?? 0;
+      const status: RemoteStatus = {
+        state,
+        paidMinor: state === 'PAID' ? requested : 0,
+        requestedMinor: requested,
+        currency: (s.total_amount?.currency ?? '').toUpperCase(),
+        reference: null,
+        providerPaymentId: null,
+        // The checkout carries credit/debit; the transaction's card.type is
+        // the scheme, so funding can only come from here.
+        cardFunding: s.card_type ?? null,
+        cardTerminal: null,
+      };
+      // Only a successful checkout is worth a second call: the transaction
+      // resource carries the PAN digits, the CardType and the auth code.
+      if (state === 'PAID') {
+        // Enrichment only — the checkout already decided that money moved.
+        // A failure here must never un-settle the bill, so it is swallowed
+        // and the payment stays PAID without card lines (see limitations).
+        try {
+          const tx = await fetchTransaction(ctx, providerRef);
+          if (tx) {
+            status.providerPaymentId = tx.id ?? null;
+            status.cardTerminal = terminalDetails(
+              tx,
+              s,
+              ctx.credentials.readerId,
+            );
+          }
+        } catch {
+          // Left PAID on purpose: a timeout or 5xx on the enrichment lookup
+          // says nothing about whether the card charge happened.
+        }
+      }
+      return status;
+    } catch (e) {
+      // Only a definite 404 means "not addressable by this id". A timeout, a
+      // 5xx or a rate limit says nothing about the payment and must stay
+      // ambiguous (gatewayFetch drops the status for those).
+      if ((e as GatewayError).status !== 404) throw e;
+    }
+    // The transaction resource is keyed by client_transaction_id, which is
+    // exactly our providerRef, so it finds the charge either way.
+    const tx = await fetchTransaction(ctx, providerRef);
+    if (!tx) return pendingRemote();
+    const currency = (tx.currency ?? '').toUpperCase();
+    const state = transactionStateOf(tx.status);
+    // The transaction reports the amount in MAJOR units (10.1 = EUR 10.10),
+    // so it has to go back to minor units before the service compares it.
+    const requested = toMinor(tx.amount ?? 0, currency);
+    return {
       state,
       paidMinor: state === 'PAID' ? requested : 0,
       requestedMinor: requested,
-      currency: (s.total_amount?.currency ?? '').toUpperCase(),
+      currency,
+      // Left null on purpose: we send no affiliate reference to SumUp, and a
+      // stray value here would trip the service's reference mismatch check.
       reference: null,
-      providerPaymentId: null,
-      cardFunding: s.card_type ?? null,
-      cardTerminal: null,
+      providerPaymentId: tx.id ?? null,
+      cardFunding: null,
+      cardTerminal: terminalDetails(tx, null, ctx.credentials.readerId),
     };
-    // Only a successful checkout is worth a second call: the transaction
-    // resource carries the PAN digits, the CardType and the auth code.
-    if (state !== 'PAID') return status;
-    try {
-      const tx = await gatewayFetch<SumUpTransaction>(
-        `${API}/v2.1/merchants/${mc}/transactions?client_transaction_id=${encodeURIComponent(providerRef)}`,
-        { headers: auth(ctx) },
-      );
-      status.providerPaymentId = tx.id ?? null;
-      status.cardTerminal = terminalDetails(tx, s, ctx.credentials.readerId);
-      // cardFunding: prefer credit/debit from the checkout (the reader flow
-      // reports it); the transaction's card.type is the network, not funding.
-      status.cardFunding = s.card_type ?? status.cardFunding;
-    } catch {
-      // A missing transaction must not turn a settled checkout into a
-      // failure; a later refresh retries the lookup.
-    }
-    return status;
   },
 
   async refund(ctx, i: RefundInput): Promise<RefundResult> {

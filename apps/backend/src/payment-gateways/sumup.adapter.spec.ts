@@ -282,6 +282,84 @@ describe('SumUp adapter', () => {
       await expect(call()).resolves.toMatchObject({ state: 'PAID' });
     });
 
+    it('falls back to the transaction resource when the checkout id answers 404', async () => {
+      // providerRef is the client_transaction_id, but the checkout resource is
+      // addressed by its own checkout_id. When the two differ, the checkout
+      // lookup answers 404 although the charge exists — the transaction
+      // resource (keyed by client_transaction_id) is the way in.
+      jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(new Response('{}', { status: 404 }))
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              ...txBody,
+              // The transaction reports MAJOR units: 19.00 EUR, not 1900.
+              amount: 19.0,
+              currency: 'EUR',
+            }),
+            { status: 200 },
+          ),
+        );
+      const r = await call();
+      expect(r.state).toBe('PAID');
+      // 19.00 major -> 1900 minor; a raw major value here would fail the
+      // service's exact-amount check and flag a correct payment for review.
+      expect(r.requestedMinor).toBe(1900);
+      expect(r.paidMinor).toBe(1900);
+      expect(r.currency).toBe('EUR');
+      expect(r.providerPaymentId).toBe('6b425463-3e1b-431d-83fa-1e51c2925e99');
+      expect(r.cardTerminal).toMatchObject({
+        network: 'girocard',
+        last4: '3456',
+        authorizationCode: '053201',
+      });
+    });
+
+    it('stays PENDING when neither the checkout nor the transaction exists yet', async () => {
+      // SumUp answers 404 on the transaction until the reader has created it;
+      // that is "not settled yet", never "failed".
+      const fetchSpy = jest
+        .spyOn(global, 'fetch')
+        // A fresh Response per call: the adapter reads the body once per
+        // request, and a shared Response can only be consumed once.
+        .mockImplementation(() =>
+          Promise.resolve(new Response('{}', { status: 404 })),
+        );
+      await expect(call()).resolves.toMatchObject({
+        state: 'PENDING',
+        paidMinor: 0,
+        requestedMinor: 0,
+      });
+      // Nothing is invented when nothing is known.
+      expect(fetchSpy).toHaveBeenCalled();
+    });
+
+    it('maps a refunded transaction to PAID so a re-read never un-settles a bill', async () => {
+      jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(new Response('{}', { status: 404 }))
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({ ...txBody, status: 'REFUNDED', amount: 24.0 }),
+            { status: 200 },
+          ),
+        );
+      await expect(call()).resolves.toMatchObject({
+        state: 'PAID',
+        requestedMinor: 2400,
+      });
+    });
+
+    it('propagates an ambiguous failure instead of guessing a state', async () => {
+      // A 5xx on the checkout is not proof of anything; the service must keep
+      // the row untouched rather than read it as failed.
+      jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(new Response('{}', { status: 500 }));
+      await expect(call()).rejects.toThrow();
+    });
+
     it('maps failed and cancelled without a transaction lookup', async () => {
       jest.spyOn(global, 'fetch').mockResolvedValueOnce(
         new Response(

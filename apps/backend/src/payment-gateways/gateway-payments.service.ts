@@ -1135,6 +1135,11 @@ export class GatewayPaymentsService {
       name: a.adapter.name,
       mode: a.connection.mode,
       requiresCustomerPhone: !!a.adapter.requiresCustomerPhone,
+      // Whether THIS gateway has a server-side card simulator. SumUp charges a
+      // Virtual Solo reader that the operator drives in the browser, so it has
+      // none; Stripe Terminal does. The POS must not offer a button that can
+      // only answer "This gateway has no simulated card reader".
+      simulatesCard: !!a.adapter.simulateCardPresentment,
     };
   }
 

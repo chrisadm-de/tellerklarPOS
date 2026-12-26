@@ -132,7 +132,7 @@ export function OnlinePayment({
           <CreditCard className="h-6 w-6 text-muted-foreground" aria-hidden />
           <p className="text-sm font-medium">{translate("Present the card on the terminal")}</p>
           <p className="text-xs text-neutral-600" role="status" aria-live="polite">{translate("Waiting for the card payment on the reader. The bill closes only after {name} confirms the payment; this updates by itself.", { name: active.name })}</p>
-          {active.mode === "TEST" && (
+          {active.mode === "TEST" && active.simulatesCard && (
             <>
               <Button type="button" size="sm" variant="outline" disabled={simulate.isPending} onClick={tapCard}>
                 <FlaskConical className="mr-1.5 h-3.5 w-3.5" aria-hidden />
@@ -140,6 +140,12 @@ export function OnlinePayment({
               </Button>
               <p className="text-center text-xs text-muted-foreground">{translate("Test mode only: makes the simulated reader tap a card, so you can run the whole flow without hardware.")}</p>
             </>
+          )}
+          {/* SumUp has no server-side simulator: the charge runs on a Virtual
+              Solo reader that the operator drives in the browser. Saying so
+              beats a button that can only fail. */}
+          {active.mode === "TEST" && !active.simulatesCard && (
+            <p className="text-center text-xs text-muted-foreground">{translate("Test mode: complete the payment on the simulated {name} reader in your browser. This bill closes by itself once the reader reports the result.", { name: active.name })}</p>
           )}
         </div>
       )}
