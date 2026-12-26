@@ -54,13 +54,20 @@ export async function gatewayFetch<T>(
 interface ProviderErrorShape {
   error?: { description?: unknown; message?: unknown };
   message?: unknown;
+  // PAYONE E-Payment API: errors[] with a human-readable id and a message
+  // that may repeat it (e.g. ACCESS_TO_MERCHANT_NOT_ALLOWED, HTTP 403).
+  errors?: { message?: unknown; id?: unknown }[];
 }
 
 function providerMessage(json: unknown): string | null {
   const j = (json ?? {}) as ProviderErrorShape;
+  const err = j.errors?.[0];
   const m =
     j.error?.description ?? // Razorpay
     j.error?.message ?? // Stripe
+    (typeof err?.message === 'string' && err.message.trim()
+      ? err.message
+      : err?.id) ?? // PAYONE E-Payment API
     j.message; // Cashfree
   return typeof m === 'string' ? m.slice(0, 200) : null;
 }

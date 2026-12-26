@@ -189,7 +189,7 @@ export const payoneAdapter: PaymentGatewayAdapter = {
       label: 'Merchant ID (PSPID)',
       secret: false,
       required: true,
-      help: 'Merchant Portal → your PSPID, e.g. 1234567. Test and Live PSPIDs differ.',
+      help: 'Merchant Portal → the PSPID shown next to your account (letters or digits, copy it exactly). Test and Live PSPIDs differ.',
     },
     {
       key: 'apiKey',
@@ -242,20 +242,18 @@ export const payoneAdapter: PaymentGatewayAdapter = {
 
   async testConnection(ctx): Promise<TestOutcome> {
     try {
-      // A GET the host answers even for an unknown path with 401/403 tells
-      // credentials from routing; 200/404 both mean the signature was valid.
+      // services/testconnection is documented and present on both hosts
+      // (payment.preprod.payone.com / payment.payone.com); a 200 is the only
+      // outcome that confirms the signed request was accepted.
       await payoneGet(
         ctx,
         `/v2/${encodeURIComponent(ctx.credentials.merchantId)}/services/testconnection`,
       );
       return { ok: true, message: 'PAYONE accepted the API credentials.' };
     } catch (e) {
-      const status = (e as GatewayError).status;
-      if (status === 404) {
-        // testconnection reached the platform: credentials parsed, endpoint
-        // simply absent on this host. Accepted.
-        return { ok: true, message: 'PAYONE accepted the API credentials.' };
-      }
+      // Surface the provider's own reason: gatewayFetch already parses the
+      // PAYONE error body (errors[0].id, e.g. ACCESS_TO_MERCHANT_NOT_ALLOWED),
+      // so a wrong key/pair shows the real cause instead of a bare HTTP code.
       return { ok: false, message: (e as Error).message };
     }
   },

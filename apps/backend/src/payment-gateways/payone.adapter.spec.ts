@@ -111,16 +111,18 @@ describe('PAYONE adapter', () => {
   });
 
   describe('testConnection', () => {
-    it('accepts HTTP 200 and 404 (signature validated, endpoint may be absent)', async () => {
+    it('accepts HTTP 200 only — the endpoint is documented and live', async () => {
       ok({});
       await expect(
         payoneAdapter.testConnection(ctx(creds)),
       ).resolves.toMatchObject({ ok: true });
-      jest.restoreAllMocks();
+    });
+
+    it('rejects HTTP 404 instead of treating it as an accepted signature', async () => {
       respond(404);
       await expect(
         payoneAdapter.testConnection(ctx(creds)),
-      ).resolves.toMatchObject({ ok: true });
+      ).resolves.toMatchObject({ ok: false });
     });
 
     it('accepts bad credentials as failure', async () => {
@@ -128,6 +130,29 @@ describe('PAYONE adapter', () => {
       await expect(
         payoneAdapter.testConnection(ctx(creds)),
       ).resolves.toMatchObject({ ok: false });
+    });
+
+    it('surfaces the PAYONE reason instead of a bare HTTP code', async () => {
+      // Real body shape seen from payment.preprod.payone.com, 2026-12-26.
+      respond(403, {
+        errorId: 'cc5b39b11a86601372c05e3d19717445',
+        errors: [
+          {
+            code: '9007',
+            id: 'ACCESS_TO_MERCHANT_NOT_ALLOWED',
+            category: 'DIRECT_PLATFORM_ERROR',
+            message: 'ACCESS_TO_MERCHANT_NOT_ALLOWED',
+            httpStatusCode: 403,
+          },
+        ],
+        status: 403,
+      });
+      await expect(
+        payoneAdapter.testConnection(ctx(creds)),
+      ).resolves.toMatchObject({
+        ok: false,
+        message: 'ACCESS_TO_MERCHANT_NOT_ALLOWED',
+      });
     });
   });
 
