@@ -1,14 +1,35 @@
 # Security policy
 
-<!-- qms: id=QMS-01 version=1.0 stand=2026-12-15 autor=CChristinidis freigabe=CChristinidis naechste-pruefung=2027-12-15 -->
+<!-- qms: id=QMS-01 version=1.2 stand=2026-12-26 autor=CChristinidis freigabe=CChristinidis naechste-pruefung=2027-12-15 -->
 
 ## Reporting a vulnerability
-Please do **not** open a public issue. Email **mail@raktimranjit.com** with a
-description, affected version, and steps to reproduce, or use GitHub's private
+Please do **not** open a public issue. Email **security@chriscybercheck.de** with
+a description, affected version, and steps to reproduce, or use GitHub's private
 vulnerability reporting on this repository. Do not include real customer data.
 
-You should get an acknowledgement within a few days. Please allow reasonable
-time to fix before public disclosure; we will credit you if you wish.
+We handle reports on the following clock, counted from the moment your message
+arrives:
+
+| Step | Deadline |
+|---|---|
+| Acknowledgement that we have received it | 2 business days |
+| Triage — we confirm the issue and tell you the severity | 5 business days |
+| Fix for a **critical** finding (remotely exploitable without authentication, or it costs money or data) | 7 days |
+| Fix for a **high** finding (privilege escalation inside one restaurant, or requires a valid login) | 30 days |
+| Fix for a **medium** or **low** finding | 90 days, or the next scheduled release if that comes first |
+
+We ship the fix in a release and publish a short advisory. We ask you to hold
+public disclosure for **90 days** after your report. If a fix will take longer,
+we say so before that date and agree a new one with you. If the 90 days pass with
+neither a fix nor an agreed extension, you are free to publish — we would rather
+have an informed disclosure than a silent embargo. We credit you in the advisory
+unless you prefer otherwise.
+
+If a vulnerability is being exploited in the wild, it is also a reportable
+incident under the EU Cyber Resilience Act (Art. 14): we notify the competent
+CSIRT and ENISA within 24 hours of becoming aware, follow up within 72 hours and
+close within 14 days. Please say in your report if you have evidence of active
+exploitation — it changes the clock, not our willingness to fix.
 
 ## Supported versions
 Security fixes go to the latest release. Self-hosters should stay on it

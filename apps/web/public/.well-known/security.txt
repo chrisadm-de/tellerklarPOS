@@ -1,0 +1,8 @@
+# Security contact for TellerKlar
+# Format: RFC 9116 (https://www.rfc-editor.org/rfc/rfc9116)
+# Renew the Expires date before it passes — see docs/security-txt.md
+
+Contact: mailto:security@chriscybercheck.de
+Expires: 2027-12-25T23:59:00Z
+Preferred-Languages: de, en
+Policy: https://github.com/chrisadm-de/tellerklarPOS/blob/master/SECURITY.md
