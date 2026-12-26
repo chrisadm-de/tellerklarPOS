@@ -39,6 +39,11 @@ interface DeviceStatus {
   data?: { status?: string; state?: string; battery_level?: number };
 }
 
+interface CreateCheckoutData {
+  checkout_id?: string;
+  client_transaction_id?: string;
+}
+
 interface ReaderCheckout {
   checkout_id?: string;
   client_transaction_id?: string;
@@ -165,9 +170,11 @@ export const sumupAdapter: PaymentGatewayAdapter = {
     i: CreatePaymentInput,
   ): Promise<CreatePaymentResult> {
     const mc = merchant(ctx);
-    // affiliate.foreign_transaction_id carries our reference so the
-    // transaction can be found later; the checkout also echoes it.
-    const r = await gatewayFetch<ReaderCheckout>(
+    // No `affiliate` object: SumUp requires BOTH app_id and a registered
+    // `key` from the Affiliate Keys page whenever the object is present, so
+    // sending only our reference would be rejected with 422. The reference
+    // reaches us instead through the id SumUp hands back below.
+    const r = await gatewayFetch<{ data?: CreateCheckoutData }>(
       `${API}/v0.1/merchants/${mc}/readers/${encodeURIComponent(ctx.credentials.readerId)}/checkout`,
       {
         method: 'POST',
@@ -182,14 +189,13 @@ export const sumupAdapter: PaymentGatewayAdapter = {
           },
           description: i.description.slice(0, 255),
           return_url: i.notifyUrl,
-          affiliate: {
-            app_id: 'tellerklar-pos',
-            foreign_transaction_id: i.reference,
-          },
         }),
       },
     );
-    const ref = r.client_transaction_id ?? r.checkout_id;
+    // The 201 body is wrapped in `data`, and only client_transaction_id is
+    // guaranteed there. SumUp echoes the same value in the webhook payload
+    // and accepts it as the transaction-lookup key, so it is our providerRef.
+    const ref = r.data?.client_transaction_id ?? r.data?.checkout_id;
     if (!ref) throw new GatewayError('SumUp returned no checkout id');
     // No checkout URL exists for a physical reader; the POS watches the
     // payment status instead, exactly like the Stripe Terminal adapter.
@@ -198,12 +204,16 @@ export const sumupAdapter: PaymentGatewayAdapter = {
 
   async fetchStatus(ctx, providerRef): Promise<RemoteStatus> {
     const mc = merchant(ctx);
-    // The checkout by client_transaction_id; a fresh reader checkout keeps
-    // the same id both here and in the webhook payload.
+    // The checkout path takes the checkout_id, while providerRef is the
+    // client_transaction_id (the only id guaranteed in the 201 body). SumUp
+    // documents both values as equal for a reader checkout it created, so the
+    // client_transaction_id addresses the same checkout.
     const path = `/v0.1/merchants/${mc}/readers/${encodeURIComponent(ctx.credentials.readerId)}/checkout/${encodeURIComponent(providerRef)}`;
-    const s = await gatewayFetch<ReaderCheckout>(`${API}${path}`, {
+    // The GET body is wrapped in `data` (the POST 201 body is too).
+    const res = await gatewayFetch<{ data?: ReaderCheckout }>(`${API}${path}`, {
       headers: auth(ctx),
     });
+    const s = res.data ?? {};
     const state = stateOf(s.status);
     const requested = s.total_amount?.value ?? 0;
     const status: RemoteStatus = {

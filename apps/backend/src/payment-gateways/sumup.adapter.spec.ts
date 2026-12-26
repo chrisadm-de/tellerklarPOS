@@ -118,9 +118,7 @@ describe('SumUp adapter', () => {
 
     it('starts the checkout on the named reader with minor units', async () => {
       const fetchSpy = ok({
-        checkout_id: 'co_42',
-        client_transaction_id: 'co_42',
-        status: 'pending',
+        data: { checkout_id: 'co_42', client_transaction_id: 'ct_42' },
       });
       await call();
       const url = new URL(fetchSpy.mock.calls[0][0] as string);
@@ -137,18 +135,21 @@ describe('SumUp adapter', () => {
         total_amount: { currency: string; value: number };
         description?: string;
         return_url?: string;
-        affiliate?: { foreign_transaction_id?: string };
+        affiliate?: unknown;
       };
       expect(body.total_amount).toEqual({ currency: 'EUR', value: 2400 });
-      // Our reference travels with the charge so the transaction lookup and
-      // reconciliation can find it again.
-      expect(body.affiliate?.foreign_transaction_id).toBe('gp_9');
+      // No affiliate object at all: SumUp requires app_id AND a registered
+      // affiliate `key` whenever the object is present, so a half-filled one
+      // is rejected with 422 instead of being ignored.
+      expect(body.affiliate).toBeUndefined();
       // The notify URL is the per-request webhook target.
       expect(body.return_url).toContain('/webhook/resto/sumup/TEST');
     });
 
-    it('returns no checkout URL — a reader charge has none', async () => {
-      ok({ checkout_id: 'co_42', client_transaction_id: 'ct_42' });
+    it('reads the checkout id out of the data wrapper SumUp returns', async () => {
+      // Real 201 body shape (developer.sumup.com/api/readers/create-checkout):
+      // { "data": { "checkout_id": ..., "client_transaction_id": ... } }
+      ok({ data: { client_transaction_id: 'ct_42' } });
       await expect(call()).resolves.toEqual({
         providerRef: 'ct_42',
         checkoutUrl: '',
@@ -156,7 +157,8 @@ describe('SumUp adapter', () => {
     });
 
     it('throws when SumUp returns no checkout id', async () => {
-      ok({ status: 'pending' });
+      // An empty data object is what a silently failed request looks like.
+      ok({ data: {} });
       await expect(call()).rejects.toThrow(/no checkout id/);
     });
   });
@@ -166,10 +168,12 @@ describe('SumUp adapter', () => {
 
     it('reads the checkout by client_transaction_id and maps the statuses', async () => {
       const fetchSpy = ok({
-        checkout_id: 'co_9',
-        client_transaction_id: 'ct_9',
-        status: 'pending',
-        total_amount: { currency: 'EUR', value: 2400 },
+        data: {
+          checkout_id: 'co_9',
+          client_transaction_id: 'ct_9',
+          status: 'pending',
+          total_amount: { currency: 'EUR', value: 2400 },
+        },
       });
       await call();
       const url = new URL(fetchSpy.mock.calls[0][0] as string);
@@ -195,11 +199,13 @@ describe('SumUp adapter', () => {
         .mockResolvedValueOnce(
           new Response(
             JSON.stringify({
-              checkout_id: 'co_9',
-              client_transaction_id: 'ct_9',
-              status: 'successful',
-              card_type: 'debit',
-              total_amount: { currency: 'EUR', value: 2400 },
+              data: {
+                checkout_id: 'co_9',
+                client_transaction_id: 'ct_9',
+                status: 'successful',
+                card_type: 'debit',
+                total_amount: { currency: 'EUR', value: 2400 },
+              },
             }),
             { status: 200 },
           ),
@@ -239,10 +245,12 @@ describe('SumUp adapter', () => {
         .mockResolvedValueOnce(
           new Response(
             JSON.stringify({
-              checkout_id: 'co_9',
-              client_transaction_id: 'ct_9',
-              status: 'successful',
-              total_amount: { currency: 'EUR', value: 2400 },
+              data: {
+                checkout_id: 'co_9',
+                client_transaction_id: 'ct_9',
+                status: 'successful',
+                total_amount: { currency: 'EUR', value: 2400 },
+              },
             }),
             { status: 200 },
           ),
@@ -255,11 +263,13 @@ describe('SumUp adapter', () => {
       jest.spyOn(global, 'fetch').mockResolvedValueOnce(
         new Response(
           JSON.stringify({
-            checkout_id: 'co_9',
-            client_transaction_id: 'ct_9',
-            status: 'failed',
-            payment_failure_reason: 'declined',
-            total_amount: { currency: 'EUR', value: 2400 },
+            data: {
+              checkout_id: 'co_9',
+              client_transaction_id: 'ct_9',
+              status: 'failed',
+              payment_failure_reason: 'declined',
+              total_amount: { currency: 'EUR', value: 2400 },
+            },
           }),
           { status: 200 },
         ),
@@ -270,30 +280,36 @@ describe('SumUp adapter', () => {
       });
       jest.restoreAllMocks();
       ok({
-        checkout_id: 'co_9',
-        client_transaction_id: 'ct_9',
-        status: 'cancelled',
-        total_amount: { currency: 'EUR', value: 2400 },
+        data: {
+          checkout_id: 'co_9',
+          client_transaction_id: 'ct_9',
+          status: 'cancelled',
+          total_amount: { currency: 'EUR', value: 2400 },
+        },
       });
       await expect(call()).resolves.toMatchObject({ state: 'EXPIRED' });
     });
 
     it('carries the raw currency/amount so the service can refuse a mismatch', async () => {
       ok({
-        checkout_id: 'co_9',
-        client_transaction_id: 'ct_9',
-        status: 'successful',
-        total_amount: { currency: 'USD', value: 999 },
+        data: {
+          checkout_id: 'co_9',
+          client_transaction_id: 'ct_9',
+          status: 'successful',
+          total_amount: { currency: 'USD', value: 999 },
+        },
       });
       // Second call: a transaction that does not match either still leaves
       // the checkout figures intact.
       respond(404, {});
       jest.restoreAllMocks();
       ok({
-        checkout_id: 'co_9',
-        client_transaction_id: 'ct_9',
-        status: 'successful',
-        total_amount: { currency: 'USD', value: 999 },
+        data: {
+          checkout_id: 'co_9',
+          client_transaction_id: 'ct_9',
+          status: 'successful',
+          total_amount: { currency: 'USD', value: 999 },
+        },
       });
       const r = await call();
       expect(r.currency).toBe('USD');
