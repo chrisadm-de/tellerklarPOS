@@ -44,12 +44,18 @@ function signedHeaders(
 ): Record<string, string> {
   const contentType = body !== undefined ? 'application/json' : '';
   const date = new Date().toUTCString();
+  // The x-gcs-* header section is EMPTY for our calls (we send none), and it is
+  // concatenated directly onto the path — it is not its own line. Per PAYONE's
+  // documented subject a body-less request is
+  //   GET\n \n <date>\n /v1/{merchantId}/payments/{paymentId}\n
+  // so the path follows the Date line immediately; an extra blank line here
+  // produces a signature the platform rejects.
+  const gcsHeaders = '';
   const stringToSign = [
     method,
     contentType,
     date,
-    '', // no x-gcs-* request headers on our calls
-    pathWithQuery,
+    `${gcsHeaders}${pathWithQuery}`,
     '',
   ].join('\n');
   const signature = createHmac('sha256', c.credentials.apiSecret)

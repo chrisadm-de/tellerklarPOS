@@ -55,13 +55,44 @@ describe('PAYONE adapter', () => {
       expect(headers.Authorization).toMatch(
         /^GCS v1HMAC:test-key-id:[A-Za-z0-9+/=]+$/,
       );
-      // The Date header exists and matches the signature subject: recompute.
+      // The Date header exists and matches the signature subject. No x-gcs-*
+      // headers are sent, so the path follows the Date line directly — one
+      // newline, not two (PAYONE's documented subject; see the golden tests).
       const url = new URL(fetchSpy.mock.calls[0][0] as string);
-      const stringToSign = `GET\n\n${headers.Date}\n\n${url.pathname}${url.search}\n`;
+      const stringToSign = `GET\n\n${headers.Date}\n${url.pathname}${url.search}\n`;
       const expected = createHmac('sha256', creds.apiSecret)
         .update(stringToSign)
         .digest('base64');
       expect(headers.Authorization.endsWith(expected)).toBe(true);
+    });
+
+    // Locks the exact subject PAYONE documents, independent of how the code
+    // happens to build it. Fixed clock, so the whole Authorization value is
+    // pinned: an extra or missing newline changes the hash and fails here.
+    it('produces the documented signature subject for a fixed clock', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-12-26T16:07:00Z'));
+      try {
+        const fetchSpy = ok({ ok: true });
+        await payoneAdapter.testConnection(ctx(creds));
+        const [, init] = fetchSpy.mock.calls[0] as unknown as [
+          string,
+          RequestInit,
+        ];
+        const headers = init.headers as Record<string, string>;
+        expect(headers.Date).toBe('Sat, 26 Dec 2026 16:07:00 GMT');
+        // GET\n \n <date>\n <x-gcs section><path>\n   (section empty here)
+        const subject = `GET\n\nSat, 26 Dec 2026 16:07:00 GMT\n/v2/${creds.merchantId}/services/testconnection\n`;
+        const expected = createHmac('sha256', creds.apiSecret)
+          .update(subject)
+          .digest('base64');
+        expect(headers.Authorization).toBe(
+          `GCS v1HMAC:${creds.apiKey}:${expected}`,
+        );
+        // The historical bug: the empty header section became its own line.
+        expect(subject).not.toContain('GMT\n\n/v2/');
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
     it('signs POST requests with content type and JSON body but never leaks the secret into the URL', async () => {
@@ -86,7 +117,7 @@ describe('PAYONE adapter', () => {
         `https://payment.preprod.payone.com/v2/${creds.merchantId}/hostedcheckouts`,
       );
       const headers = init.headers as Record<string, string>;
-      const stringToSign = `POST\napplication/json\n${headers.Date}\n\n/v2/${creds.merchantId}/hostedcheckouts\n`;
+      const stringToSign = `POST\napplication/json\n${headers.Date}\n/v2/${creds.merchantId}/hostedcheckouts\n`;
       const expected = createHmac('sha256', creds.apiSecret)
         .update(stringToSign)
         .digest('base64');
