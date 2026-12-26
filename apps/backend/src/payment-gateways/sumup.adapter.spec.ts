@@ -161,6 +161,29 @@ describe('SumUp adapter', () => {
       ok({ data: {} });
       await expect(call()).rejects.toThrow(/no checkout id/);
     });
+
+    it('omits return_url when the notify URL is not HTTPS', async () => {
+      // SumUp rejects a non-https return_url with 422 ("must be a valid
+      // URL"). Without PUBLIC_BASE_URL the service falls back to
+      // http://localhost:1995, so the field must be left out — polling still
+      // settles the bill, a webhook is only an accelerator.
+      const fetchSpy = ok({ data: { client_transaction_id: 'ct_43' } });
+      await sumupAdapter.createPayment(ctx(creds), {
+        amountMinor: 1200,
+        currency: 'EUR',
+        reference: 'gp_10',
+        description: 'Bon 13',
+        returnUrl: 'http://localhost:1995/pay/return',
+        notifyUrl:
+          'http://localhost:1995/api/v1/payment-gateways/webhook/r/sumup/TEST',
+      });
+      const body = JSON.parse(
+        (fetchSpy.mock.calls[0][1] as RequestInit).body as string,
+      ) as Record<string, unknown>;
+      expect('return_url' in body).toBe(false);
+      // The amount is still sent: only the webhook hint is dropped.
+      expect(body.total_amount).toEqual({ currency: 'EUR', value: 1200 });
+    });
   });
 
   describe('fetchStatus', () => {

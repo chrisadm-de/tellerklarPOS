@@ -56,18 +56,57 @@ interface ProviderErrorShape {
   message?: unknown;
   // PAYONE E-Payment API: errors[] with a human-readable id and a message
   // that may repeat it (e.g. ACCESS_TO_MERCHANT_NOT_ALLOWED, HTTP 403).
-  errors?: { message?: unknown; id?: unknown }[];
+  // SumUp answers validation failures with an OBJECT instead of an array:
+  //   {"errors":{"return_url":["must be a valid URL"]}}
+  //   {"errors":{"detail":"The device is offline.","type":"READER_OFFLINE"}}
+  errors?: { message?: unknown; id?: unknown }[] | ProviderFieldErrors;
+}
+
+/** SumUp's validation/state error object: field name -> list of reasons. */
+interface ProviderFieldErrors {
+  detail?: unknown;
+  type?: unknown;
+  [field: string]: unknown;
+}
+
+/**
+ * Turns SumUp's error object into readable text. Without this the caller only
+ * sees "HTTP 422" and cannot tell a wrong return_url from an offline reader.
+ * `detail` wins where present (READER_BUSY, READER_OFFLINE), otherwise up to
+ * three `field: reason` pairs are joined.
+ */
+function fieldErrorText(e: ProviderFieldErrors): string | null {
+  if (typeof e.detail === 'string' && e.detail.trim()) return e.detail;
+  const parts: string[] = [];
+  for (const [field, reasons] of Object.entries(e)) {
+    if (field === 'type' || field === 'detail') continue;
+    const list = Array.isArray(reasons) ? reasons : [reasons];
+    for (const reason of list) {
+      if (typeof reason === 'string' && reason.trim())
+        parts.push(`${field}: ${reason}`);
+    }
+    if (parts.length >= 3) break;
+  }
+  return parts.length ? parts.join(', ') : null;
 }
 
 function providerMessage(json: unknown): string | null {
   const j = (json ?? {}) as ProviderErrorShape;
-  const err = j.errors?.[0];
+  const raw = j.errors;
+  const first = Array.isArray(raw) ? raw[0] : undefined;
+  const payone =
+    typeof first?.message === 'string' && first.message.trim()
+      ? first.message
+      : first?.id;
+  const fieldErrors =
+    raw !== null && typeof raw === 'object' && !Array.isArray(raw)
+      ? fieldErrorText(raw)
+      : null;
   const m =
     j.error?.description ?? // Razorpay
     j.error?.message ?? // Stripe
-    (typeof err?.message === 'string' && err.message.trim()
-      ? err.message
-      : err?.id) ?? // PAYONE E-Payment API
+    (typeof payone === 'string' ? payone : null) ?? // PAYONE E-Payment API
+    fieldErrors ?? // SumUp validation errors
     j.message; // Cashfree
   return typeof m === 'string' ? m.slice(0, 200) : null;
 }

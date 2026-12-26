@@ -170,6 +170,14 @@ export const sumupAdapter: PaymentGatewayAdapter = {
     i: CreatePaymentInput,
   ): Promise<CreatePaymentResult> {
     const mc = merchant(ctx);
+    // SumUp rejects a checkout whose return_url is not HTTPS with 422
+    // ("return_url: must be a valid URL"). Without PUBLIC_BASE_URL the service
+    // falls back to http://localhost:1995, which is exactly that case. Omit
+    // the field then instead of failing: polling works without a webhook, and
+    // the payment is confirmed by the server-side status lookup either way.
+    const httpsNotify = /^https:\/\//i.test(i.notifyUrl)
+      ? i.notifyUrl
+      : undefined;
     // No `affiliate` object: SumUp requires BOTH app_id and a registered
     // `key` from the Affiliate Keys page whenever the object is present, so
     // sending only our reference would be rejected with 422. The reference
@@ -188,7 +196,7 @@ export const sumupAdapter: PaymentGatewayAdapter = {
             value: i.amountMinor,
           },
           description: i.description.slice(0, 255),
-          return_url: i.notifyUrl,
+          ...(httpsNotify ? { return_url: httpsNotify } : {}),
         }),
       },
     );
