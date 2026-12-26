@@ -11,6 +11,7 @@ never sees or stores card numbers, CVVs or any card data.
 | Razorpay | IN | Hosted Payment Link + refunds | Implemented. Signature verification, amount checks and settlement logic unit-tested. **Not yet run against a live Razorpay account** (only auth failure was seen against the real API) |
 | Stripe | US, GB, ES, DE, AT, CH | Hosted Checkout Session + refunds | Same status |
 | Cashfree Payments | IN | Hosted Payment Link | Same status, plus: the webhook body shape is taken from Cashfree's docs (which differ across API versions) and was not exercised live. Confirmation never depends on it: the server always re-reads the link from Cashfree, and the customer return page triggers that re-read too |
+| PAYONE | DE, AT, CH | PAYONE-hosted Checkout page | Implemented (adapter, catalog, 23 unit tests): GCS v1HMAC request signing, Direct Sale (authorizationMode SALE), refund support, webhook verification. **Not yet run against a live PAYONE account.** Webhook header/name (`X-GCS-Signature` vs bare digest) is validated against the first sandbox delivery; every payment is confirmed by a server-side status lookup, so a wrong webhook assumption cannot settle a bill by itself |
 | PayU, CCAvenue, BillDesk, PayPal/Braintree, PayPal, Square, Adyen, Worldpay, Checkout.com, Redsys, PAYCOMET, PhonePe | listed | none | **Listed for reference only. TellerKlar cannot take payments through them yet** and refuses to store credentials for them |
 
 "Implemented" is not "supported": before relying on a gateway in production, run one Test
@@ -128,6 +129,6 @@ is country-independent and was unchanged.
 
 ## Trying it
 
-Use each provider's sandbox: Razorpay/Stripe test keys; Cashfree sandbox keys. Create a bill at the
+Use each provider's sandbox: Razorpay/Stripe test keys; Cashfree sandbox keys; PAYONE preprod (test account at signup.preprod.payone.com, test host payment.preprod.payone.com, test cards per developer.payone.com/en/integration/how-to-integrate/test-cases). Create a bill at the
 POS, press *Create payment link* in the checkout panel, pay with the provider's test instrument,
 and watch Settings → Payments → Recent online payments show *Paid* with "Test (no real money)".

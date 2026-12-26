@@ -106,7 +106,7 @@ export function OnlinePayment({
 
       {!pay || pay.status === "EXPIRED" || pay.status === "FAILED" ? (
         <>
-          <p className="text-xs text-muted-foreground">{translate("Creates a {name} page for the amount still due on this bill, or sends it to the card terminal when Stripe Terminal is active. Card details never reach TellerKlar.", { name: active.name })}</p>
+          <p className="text-xs text-muted-foreground">{translate("Creates a {name} page for the amount still due on this bill, or sends it to the card terminal when a terminal gateway is active. Card details never reach TellerKlar.", { name: active.name })}</p>
           <p className="text-xs text-warning">{amount !== undefined
             ? translate("This link charges the amount filled in above; leave the field empty for the full remaining balance.")
             : translate("This link charges the full remaining balance of the bill. Fill in an amount above to charge only that share.")}</p>

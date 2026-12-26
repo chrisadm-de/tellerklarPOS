@@ -1,5 +1,6 @@
 import type { PaymentGatewayAdapter } from './adapter';
 import { cashfreeAdapter } from './cashfree.adapter';
+import { payoneAdapter } from './payone.adapter';
 import { razorpayAdapter } from './razorpay.adapter';
 import { stripeAdapter } from './stripe.adapter';
 import { stripeTerminalAdapter } from './stripe-terminal.adapter';
@@ -10,6 +11,7 @@ const ADAPTERS: PaymentGatewayAdapter[] = [
   stripeAdapter,
   stripeTerminalAdapter,
   cashfreeAdapter,
+  payoneAdapter,
 ];
 const BY_KEY = new Map(ADAPTERS.map((a) => [a.key, a]));
 

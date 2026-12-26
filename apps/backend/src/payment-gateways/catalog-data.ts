@@ -173,6 +173,20 @@ export const BUILTIN_CATALOG: CatalogSeed[] = [
     ],
   },
   {
+    key: 'payone',
+    name: 'PAYONE',
+    countries: ['DE', 'AT', 'CH'],
+    integration: 'PAYONE-hosted Checkout page (cards, giropay, wallets)',
+    docsUrl:
+      'https://developer.payone.com/en/integration/basic-integration-methods/hosted-checkout-page',
+    adapter: 'payone',
+    sources: [
+      'https://developer.payone.com/en/integration/basic-integration-methods/hosted-checkout-page',
+      'https://developer.payone.com/en/integration/api-developer-guide/manual-authentication',
+      'https://developer.payone.com/en/integration/api-developer-guide/webhooks',
+    ],
+  },
+  {
     key: 'paypal-braintree',
     name: 'PayPal / Braintree',
     countries: ['US', 'GB'],
