@@ -127,6 +127,36 @@ Swiss restaurant saw no hosted Stripe at all while Stripe Terminal was listed. D
 after checking Stripe's own global availability list (https://stripe.com/global); the adapter code
 is country-independent and was unchanged.
 
+Update (2026-12-26): PAYONE was added for DE/AT/CH as a hosted-checkout gateway (adapter `payone`,
+E-Payment API v2 at `payment.preprod.payone.com` / `payment.payone.com`). Checked while deciding
+whether PAYONE could also cover *in-person card terminals*, which this repo supports only through
+`stripe-terminal`:
+
+* PAYONE's E-Payment API v2 has no terminal endpoints at all. All 44 documented paths are
+  hosted checkouts, payment links, payments (`capture`, `cancel`, `refund`, `details`), tokens,
+  mandates, payouts, products and `services/testconnection`. There is no reader, pairing or
+  terminal call to integrate against.
+* PAYONE's own "e-Terminal" product is **not** a terminal: it is a Merchant Portal form for
+  card-not-present / MOTO entry and needs SAQ C-VT plus MOTO clearance from the acquirer.
+* PAYONE is a Worldline joint venture (60% Worldline / 40% DSV, closing 2021-03-01), and its till
+  interface is Worldline's **TIM** (Till Integration Module): a stateful TCP/IP session to the
+  terminal on port 7784 (20007 in ZVT mode), SDKs for C/Java/.NET/Swift/JavaScript. The JavaScript
+  SDK is not on npm; it is obtained through the Worldline partner portal. TIM is not REST and not
+  cloud, so it does not fit the `PaymentGatewayAdapter` contract — it would need a local bridge
+  process holding the terminal session.
+* Worldline also ships **Terminal API Cloud**, which *would* fit (HTTPS REST, Bearer API key,
+  Nexo Retailer v5.1, asynchronous webhooks, integration environment with a development terminal).
+  It was **not** adopted because availability for PAYONE merchants could not be confirmed from
+  public sources: API keys are requested by e-mail from Worldline integration support, the
+  terminal must be a Worldline SmartPOS with the "Terminal API" app provisioned via UMID/UTID,
+  and neither payone.com nor PAYONE's partner pages mention Terminal API — PAYONE documents TIM
+  and "Tap on Mobile" (Android WPI) as its till interfaces. An independent market review of
+  2026-08-01 likewise found PAYONE naming no cash-register interface on its public product pages.
+  Whether a PAYONE-issued terminal can be enrolled in Terminal API Cloud is therefore an
+  account-manager question, not something reading the docs answers.
+* Consequence: in-person card payments stay on Stripe Terminal. PAYONE covers the online/hosted
+  case only. This is a deliberate, documented limit, not an oversight.
+
 ## Trying it
 
 Use each provider's sandbox: Razorpay/Stripe test keys; Cashfree sandbox keys; PAYONE preprod (test account at signup.preprod.payone.com, test host payment.preprod.payone.com, test cards per developer.payone.com/en/integration/how-to-integrate/test-cases). Create a bill at the
