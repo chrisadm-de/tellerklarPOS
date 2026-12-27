@@ -3859,5 +3859,6 @@
   "Enter the CashBox ID from the fiskaltrust.Portal.": "Trage die CashBox-ID aus dem fiskaltrust.Portal ein.",
   "Enter the CashBox access token from the fiskaltrust.Portal.": "Trage das CashBox-Zugriffstoken aus dem fiskaltrust.Portal ein.",
   "Highest cash payment": "Höchste Barzahlung",
-  "A checkout handing over more cash than this is refused and partly paid by card instead. 0 means no limit. All cash lines of one checkout add up.": "Eine Kasse, die mehr Bargeld als diesen Betrag nimmt, wird abgelehnt und stattdessen teilweise mit Karte gezahlt. 0 bedeutet kein Limit. Alle Barzeilen eines Checkouts werden zusammengezählt."
+  "A checkout handing over more cash than this is refused and partly paid by card instead. 0 means no limit. All cash lines of one checkout add up.": "Eine Kasse, die mehr Bargeld als diesen Betrag nimmt, wird abgelehnt und stattdessen teilweise mit Karte gezahlt. 0 bedeutet kein Limit. Alle Barzeilen eines Checkouts werden zusammengezählt.",
+  "Use the AI Assistant": "KI-Assistent verwenden"
 }

@@ -35,6 +35,10 @@ const GRANT_WHEN_CREATED: Record<string, string[]> = {
   'table.session': ['RESTAURANT_MANAGER', 'CASHIER', 'WAITER'],
   'ratings.view': ['RESTAURANT_MANAGER'],
   'expenses.submit': ['CASHIER'],
+  // Added 2026-12-27 with the AI endpoint's permission gate. OWNER and
+  // ADMINISTRATOR are backfilled regardless (ALWAYS_FULL_ACCESS_ROLES); these
+  // two would otherwise lose a feature they had before the gate existed.
+  'ai.use': ['RESTAURANT_MANAGER', 'ACCOUNTANT'],
 };
 
 // System roles added after the first release. Restaurants that signed up earlier never got them, so they are

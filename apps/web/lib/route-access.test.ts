@@ -44,3 +44,18 @@ test("a manage permission implies its view permission", () => {
   assert.equal(canOpen("/tables", ["tables.manage"], routes), true);
   assert.equal(canOpen("/menu", ["tables.manage"], routes), false);
 });
+
+test("/ask needs ai.use, and the AI sheet link is not offered to a role without it", async () => {
+  const { EXTRA_GATED_ROUTES } = await import("./route-access.ts");
+  const gated = [...routes, ...EXTRA_GATED_ROUTES];
+  // A waiter can open the POS but must not reach a page that spends the LLM key.
+  assert.equal(canOpen("/ask", DEFAULT_ROLE_PERMISSIONS.WAITER, gated), false);
+  assert.equal(canOpen("/ask", DEFAULT_ROLE_PERMISSIONS.CASHIER, gated), false);
+  // The roles the permission was granted to do reach it, and the owner has every key.
+  assert.equal(canOpen("/ask", DEFAULT_ROLE_PERMISSIONS.RESTAURANT_MANAGER, gated), true);
+  assert.equal(canOpen("/ask", DEFAULT_ROLE_PERMISSIONS.ACCOUNTANT, gated), true);
+  assert.equal(canOpen("/ask", DEFAULT_ROLE_PERMISSIONS.OWNER, gated), true);
+  // A custom role that was granted only ai.use reaches /ask and nothing more.
+  assert.equal(canOpen("/ask", ["ai.use"], gated), true);
+  assert.equal(canOpen("/pos", ["ai.use"], gated), false);
+});
