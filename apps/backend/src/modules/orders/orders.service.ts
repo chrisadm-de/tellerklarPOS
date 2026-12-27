@@ -2159,7 +2159,8 @@ export class OrdersService {
           giftCardApplied,
           allowPartial: dto.allowPartial,
           maxCashTenderAmount: Number(
-            branch.restaurant.maxCashTenderAmount ?? DEFAULT_MAX_CASH_TENDER_TOTAL,
+            branch.restaurant.maxCashTenderAmount ??
+              DEFAULT_MAX_CASH_TENDER_TOTAL,
           ),
         });
 

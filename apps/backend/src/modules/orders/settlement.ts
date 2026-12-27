@@ -236,7 +236,8 @@ export function settlePayments(args: {
   // while 8,000 + 3,000 cash beside a 2,000 card is refused. Exactly
   // 10,000.00 stays allowed - only more is blocked.
   const cashTendered = args.payments.reduce(
-    (sum, p) => (p.method === 'CASH' ? round2(sum + (p.tendered ?? p.amount)) : sum),
+    (sum, p) =>
+      p.method === 'CASH' ? round2(sum + (p.tendered ?? p.amount)) : sum,
     0,
   );
   // 0 = the restaurant turned the ceiling off; no other value can disable it.
