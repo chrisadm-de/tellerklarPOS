@@ -1,7 +1,10 @@
 "use client";
 
+import { useContext } from "react";
+import { numberLocaleFor } from "@tellerklar-restaurant/types";
 import { LOCALE_TAGS } from "@/lib/i18n/locales";
 import { useI18n } from "@/lib/i18n/context";
+import { StaffCountryContext } from "@/hooks/use-staff-format";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { billQueryString, type BillQuery } from "@/lib/print";
@@ -53,13 +56,14 @@ export function usePrintTestSlip(branchId?: string | null, kind?: "kot") {
  */
 export function usePrintOrderUsb(branchId: string | null) {
   const { t, locale } = useI18n();
+  const country = useContext(StaffCountryContext);
   return useMutation({
     mutationFn: async ({ orderId, drawer, adjustments }: { orderId: string; drawer?: boolean; adjustments?: BillQuery }) => {
       // In the phone app the bill goes to the phone's own Bluetooth printer;
       // everywhere else to the printer attached to the restaurant computer.
       const onDevice = canPrintOnDevice();
       const r = await api.post<PrintJobResult & { escpos?: string[] }>(
-        `/orders/${orderId}/print/usb?branchId=${branchId}${drawer ? "&drawer=true" : ""}${onDevice ? "&via=device" : ""}${billQueryString({ ...adjustments, locale: LOCALE_TAGS[locale] })}`,
+        `/orders/${orderId}/print/usb?branchId=${branchId}${drawer ? "&drawer=true" : ""}${onDevice ? "&via=device" : ""}${billQueryString({ ...adjustments, locale: numberLocaleFor(country, LOCALE_TAGS[locale]) })}`,
       );
       if (onDevice && r.escpos) await printEscposOnDevice(t, r.escpos);
       return { ok: true as const, unsupportedChars: r.unsupportedChars };

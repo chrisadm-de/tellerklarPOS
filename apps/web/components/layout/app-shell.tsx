@@ -9,7 +9,7 @@ import { EntityDialogHost } from "@/components/layout/entity-dialog-host";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { useBranch } from "@/hooks/use-branch";
 import { useDisplaySettings } from "@/hooks/use-settings";
-import { StaffCurrencyContext } from "@/hooks/use-staff-format";
+import { StaffCountryContext, StaffCurrencyContext } from "@/hooks/use-staff-format";
 import { cn } from "@/lib/utils";
 import { BrandFooter } from "./brand-footer";
 import { FORK } from "@/lib/fork";
@@ -91,6 +91,7 @@ export function AppShell({
       >
         {translate("Skip to content")}
       </a>
+      <StaffCountryContext.Provider value={shellDisplay?.branch.country}>
       <StaffCurrencyContext.Provider value={shellDisplay?.restaurant.currency}>
       <div className="flex min-h-0 flex-1">
       {/* Desktop sidebar */}
@@ -168,6 +169,7 @@ export function AppShell({
       <MobileBottomNav user={user} onMore={() => setMobileOpen(true)} />
       </div>
       </StaffCurrencyContext.Provider>
+      </StaffCountryContext.Provider>
     </div>
   );
 }

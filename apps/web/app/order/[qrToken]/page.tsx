@@ -1,6 +1,6 @@
 "use client";
 
-import { combineAllergenSummaries, type AllergenSummary as AllergenInfo } from "@tellerklar-restaurant/types";
+import { combineAllergenSummaries, numberLocaleFor, type AllergenSummary as AllergenInfo } from "@tellerklar-restaurant/types";
 import { AllergenSummary } from "@/components/allergens/allergen-summary";
 import { BellRing, CheckCircle2, Leaf, Minus, Plus, Receipt, UtensilsCrossed } from "lucide-react";
 import { use, useEffect, useMemo, useRef, useState } from "react";
@@ -92,6 +92,7 @@ interface PublicMenuResponse {
   branchName: string;
   timezone: string;
   currency: string;
+  country?: string;
   taxMode: "INCLUSIVE" | "EXCLUSIVE";
   tableName: string;
   categories: PublicMenuCategory[];
@@ -240,7 +241,9 @@ export default function PublicMenuPage({
   const menuItems = useMemo(() => data?.categories.flatMap((category) => category.items), [data]);
   const pauseLabels = useMenuPauseLabels(menuItems, data?.timezone);
   const hasPaused = cart.some((line) => pauseLabels.has(line.menuItemId));
-  const formatPrice = (amount: number | string) => formatCurrency(amount, data?.currency, LOCALE_TAGS[locale]);
+  // Prices follow the market the restaurant is in, not the guest's language.
+  const priceLocale = numberLocaleFor(data?.country, LOCALE_TAGS[locale]);
+  const formatPrice = (amount: number | string) => formatCurrency(amount, data?.currency, priceLocale);
   const displayPrice = (item: PublicMenuItem, extra = 0) =>
     toInclusivePrice(
       Number(item.price) + extra,

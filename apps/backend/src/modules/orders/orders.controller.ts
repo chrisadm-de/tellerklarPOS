@@ -35,6 +35,7 @@ import {
   type UpdateOrderDto,
   type UpdateOrderItemDto,
   type SessionUser,
+  numberLocaleFor,
 } from '@tellerklar-restaurant/types';
 import { AuditAction } from '../../audit/audit-action';
 import { Auth } from '../../common/decorators/auth.decorator';
@@ -85,6 +86,17 @@ function receiptLocale(value?: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * What a receipt writes when the client sent no locale: the branch's market,
+ * so a German branch prints 10.000,00 € even for a client that defaulted to en.
+ */
+function receiptLocaleFor(
+  value: string | undefined,
+  branch: { country: string },
+): string {
+  return receiptLocale(value) ?? numberLocaleFor(branch.country, 'en-GB');
 }
 
 function branchPrinterProfile(branch: {
@@ -608,7 +620,7 @@ export class OrdersController {
     const html = buildReceiptHtml({
       restaurantName: order.branch.restaurant.name,
       currency: order.branch.restaurant.currency,
-      locale: receiptLocale(query.locale),
+      locale: receiptLocaleFor(query.locale, order.branch),
       timeZone: storedTimeZone(order.branch.restaurant.timezone),
       branch: {
         name: order.branch.name,
@@ -837,7 +849,7 @@ export class OrdersController {
     const job = buildReceiptEscPosJob({
       restaurantName: order.branch.restaurant.name,
       currency: order.branch.restaurant.currency,
-      locale: receiptLocale(query.locale),
+      locale: receiptLocaleFor(query.locale, order.branch),
       timeZone: storedTimeZone(order.branch.restaurant.timezone),
       branch: {
         name: order.branch.name,

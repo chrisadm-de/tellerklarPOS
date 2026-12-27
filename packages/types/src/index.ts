@@ -19,6 +19,7 @@ export * from "./backup";
 export * from "./integrations";
 export * from "./tax";
 export * from "./region";
+export * from "./money-locale";
 export * from "./hr";
 export * from "./accounting";
 export * from "./marketing";

@@ -53,6 +53,7 @@ import {
   type Bill,
 } from './settlement';
 import type { SplitOrderDto, TaxMode } from '@tellerklar-restaurant/types';
+import { numberLocaleFor } from '@tellerklar-restaurant/types';
 import {
   adjustOnlinePrice,
   type OnlinePriceAdjust,
@@ -2162,6 +2163,12 @@ export class OrdersService {
             branch.restaurant.maxCashTenderAmount ??
               DEFAULT_MAX_CASH_TENDER_TOTAL,
           ),
+          // Name the two amounts the way this market writes them.
+          formatMoney: (value: number) =>
+            moneyFormatter(
+              branch.restaurant.currency,
+              numberLocaleFor(branch.country, 'en-GB'),
+            ).format(value),
         });
 
         // Store credit is tender just like a gift card: debit the wallet for

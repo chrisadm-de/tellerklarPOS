@@ -26,6 +26,7 @@ export class PublicBillService {
     return {
       restaurantName: restaurant.name,
       currency: restaurant.currency,
+      country: order.branch.country,
       timezone: storedTimeZone(restaurant.timezone),
       branch: {
         name: order.branch.name,

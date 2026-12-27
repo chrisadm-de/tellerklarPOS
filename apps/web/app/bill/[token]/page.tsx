@@ -3,6 +3,7 @@
 import { Receipt, ReceiptText } from "lucide-react";
 import { use } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { numberLocaleFor } from "@tellerklar-restaurant/types";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
@@ -14,6 +15,7 @@ import { buildUpiUri } from "@/lib/upi";
 interface PublicBillResponse {
   restaurantName: string;
   currency: string;
+  country?: string;
   timezone: string;
   branch: { name: string; address: string | null; phone: string | null };
   order: {
@@ -71,7 +73,9 @@ export default function PublicBillPage({ params }: { params: Promise<{ token: st
   }
 
   const order = data?.order;
-  const money = (amount: number) => formatCurrency(amount, data?.currency, localeTag);
+  // A shared bill keeps the restaurant's market format, whatever language the guest reads.
+  const money = (amount: number) =>
+    formatCurrency(amount, data?.currency, numberLocaleFor(data?.country, localeTag));
   const upiUri =
     data?.upi && order && order.balanceDue > 0
       ? buildUpiUri({

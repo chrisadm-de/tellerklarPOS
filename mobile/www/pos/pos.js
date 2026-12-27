@@ -3,6 +3,7 @@ import { offlineAllergens, allergenMessages } from './lib/allergens.js';
 // saved on this phone, prints, and sends the sales to the restaurant server
 // whenever it can. Plain DOM + modules: nothing here needs a build step.
 import { computeBill, round2, settle, upiLink } from './lib/bill.js';
+import { numberLocaleFor } from './lib/money.js';
 import { dayOf, daysAgo, storedZone, today } from './lib/calendar.js';
 import { currencyCode, formatMoney, saleCurrency, supportsUpi } from './lib/money.js';
 import { setupLanguage, setupText } from './lib/setup-language.js';
@@ -58,8 +59,10 @@ function allergenNotice(item, selectedIds = []) {
 const restaurantZone = () => storedZone(S.snap?.restaurant.timezone);
 const transactionTime = (value) => new Date(value).toLocaleString(undefined, { timeZone: restaurantZone() });
 const transactionDate = (value) => new Date(value).toLocaleDateString(undefined, { timeZone: restaurantZone() });
-const money = (value) => formatMoney(value, S.snap.restaurant.currency);
-const billMoney = (sale, value) => formatMoney(value, saleCurrency(sale, S.snap.restaurant));
+// Money follows the branch's market, not the phone's language.
+const marketLocale = () => numberLocaleFor(S.snap?.branch?.country, navigator.language);
+const money = (value) => formatMoney(value, S.snap.restaurant.currency, marketLocale());
+const billMoney = (sale, value) => formatMoney(value, saleCurrency(sale, S.snap.restaurant), marketLocale());
 const matchLanguage = () => {
   let saved;
   try { saved = localStorage.getItem('nodedr-locale'); } catch { /* Device language still works when storage is blocked. */ }
@@ -1536,7 +1539,7 @@ async function openPay() {
   let finished = false; // set once the sale commits; stale redraws must not restore Payment
   const paymentCurrency = savedSale ? saleCurrency(savedSale, S.snap.restaurant) : S.snap.restaurant.currency;
   const METHODS = paymentMethods(paymentCurrency);
-  const payMoney = (value) => formatMoney(value, paymentCurrency);
+  const payMoney = (value) => formatMoney(value, paymentCurrency, marketLocale());
   const draw = async () => {
     if (finished || !panel.isConnected || stopPausedPayment()) return;
     if (savedSale && !editingSavedPayment) {

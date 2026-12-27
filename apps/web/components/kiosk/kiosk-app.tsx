@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import { useMenuPauseLabels } from "@/hooks/use-menu-pauses";
 import { useI18n } from "@/lib/i18n/context";
 import { LOCALE_TAGS, DEFAULT_LOCALE } from "@/lib/i18n/locales";
+import { numberLocaleFor } from "@tellerklar-restaurant/types";
 import { formatCurrency } from "@/lib/format";
 import { KioskApiError, kioskApi, type KioskMenu } from "@/lib/kiosk-api";
 import { withReportedMenuPauses } from "@/lib/menu-pauses";
@@ -62,9 +63,11 @@ export function KioskApp({ token }: { token: string }) {
       : { status: "loading" };
 
   const localeTag = LOCALE_TAGS[locale];
+  // Prices on the kiosk follow the market (branch country), not the guest's language.
+  const priceLocale = numberLocaleFor(menu?.country, localeTag);
   const fmt = useCallback(
-    (n: number | string) => formatCurrency(n, menu?.currency, localeTag),
-    [menu?.currency, localeTag],
+    (n: number | string) => formatCurrency(n, menu?.currency, priceLocale),
+    [menu?.currency, priceLocale],
   );
 
   // ---- submit ------------------------------------------------------------
@@ -242,7 +245,7 @@ export function KioskApp({ token }: { token: string }) {
         menu={menu}
         confirmation={state.confirmation}
         secondsLeft={Math.max(doneLeft, 0)}
-        localeTag={localeTag}
+        localeTag={priceLocale}
         online={online}
         onNewOrder={reset}
       />

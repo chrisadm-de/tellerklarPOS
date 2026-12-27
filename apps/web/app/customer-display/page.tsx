@@ -11,6 +11,7 @@ import { LOCALE_TAGS } from "@/lib/i18n/locales";
 import { formatCurrency } from "@/lib/format";
 import { BranchProvider, useBranch } from "@/hooks/use-branch";
 import { useDisplaySettings } from "@/hooks/use-settings";
+import { numberLocaleFor } from "@tellerklar-restaurant/types";
 
 interface View {
   terminal: { id: string; name: string; idleSeconds: number; thankYouSeconds: number; adSlideSeconds: number; adFit: "contain" | "cover" };
@@ -18,6 +19,7 @@ interface View {
   stateAt: number | null;
   serverTime: number;
   currency: string;
+  country?: string;
   ads: AdItem[];
 }
 
@@ -55,9 +57,11 @@ function Welcome() {
   );
 }
 
-function OrderScreen({ state, currency }: { state: DisplayState; currency?: string }) {
+function OrderScreen({ state, currency, country }: { state: DisplayState; currency?: string; country?: string }) {
   const { t, locale } = useI18n();
-  const money = (v: number) => formatCurrency(v, currency, LOCALE_TAGS[locale]);
+  // The customer sees the market format, not the staff member's language.
+  const money = (v: number) =>
+    formatCurrency(v, currency, numberLocaleFor(country, LOCALE_TAGS[locale]));
   if (state.kind === "cart") {
     return (
       <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col" data-screen="order">
@@ -109,6 +113,7 @@ function LocalDisplay() {
   const { branchId } = useBranch();
   const { data: settings } = useDisplaySettings(branchId);
   const currency = settings?.restaurant.currency;
+  const country = settings?.branch.country;
   const { locale } = useI18n();
   const [state, setState] = useState<DisplayState>({ kind: "idle" });
   useEffect(() => subscribeDisplay(setState), []);
@@ -116,8 +121,10 @@ function LocalDisplay() {
   // Chime when the payment lands. Browsers only allow audio after a click on the page.
   const [soundOn, setSoundOn] = useState(false);
   useEffect(() => {
-    if (state.kind === "paid" && soundOn && currency) playPaymentReceived(formatCurrency(state.total, currency, LOCALE_TAGS[locale]));
-  }, [state, soundOn, currency, locale]);
+    if (state.kind === "paid" && soundOn && currency) playPaymentReceived(
+      formatCurrency(state.total, currency, numberLocaleFor(country, LOCALE_TAGS[locale])),
+    );
+  }, [state, soundOn, currency, country, locale]);
 
   // After "paid", fall back to the welcome screen for the next guest.
   useEffect(() => {
@@ -129,7 +136,7 @@ function LocalDisplay() {
   return (
     <main className="relative flex min-h-screen flex-col bg-background p-10 text-foreground" onClick={() => setSoundOn(true)}>
       {!soundOn && <p className="absolute right-4 top-4 rounded-full border border-border px-3 py-1 text-xs text-muted-foreground">Tap anywhere to enable payment sound</p>}
-      <OrderScreen state={state} currency={currency} />
+      <OrderScreen state={state} currency={currency} country={country} />
     </main>
   );
 }
@@ -183,7 +190,7 @@ function ServerDisplay({ token }: { token: string }) {
 
   return (
     <main className={`relative flex min-h-screen flex-col ${screen === "ads" ? "bg-black p-0" : "bg-background p-10 text-foreground"}`} data-screen-kind={screen}>
-      {screen === "ads" ? <AdLoop ads={view.ads} slide={view.terminal.adSlideSeconds} fit={view.terminal.adFit} /> : <OrderScreen state={view.state} currency={view.currency} />}
+      {screen === "ads" ? <AdLoop ads={view.ads} slide={view.terminal.adSlideSeconds} fit={view.terminal.adFit} /> : <OrderScreen state={view.state} currency={view.currency} country={view.country} />}
       {stale && (
         <p role="status" className="absolute bottom-3 right-3 rounded-full bg-amber-500/90 px-3 py-1 text-xs font-medium text-black">
           Reconnecting… showing the last picture

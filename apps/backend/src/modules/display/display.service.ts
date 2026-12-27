@@ -131,7 +131,9 @@ export class DisplayService {
     const t = await this.prisma.displayTerminal.findUnique({
       where: { token: tok },
       include: {
-        branch: { select: { restaurant: { select: { currency: true } } } },
+        branch: {
+          select: { country: true, restaurant: { select: { currency: true } } },
+        },
       },
     });
     if (!t || !t.isActive)
@@ -177,6 +179,8 @@ export class DisplayService {
       stateAt: t.stateAt ? t.stateAt.getTime() : null,
       serverTime: Date.now(),
       currency: t.branch.restaurant.currency,
+      // Grouping and decimal mark follow the branch's market.
+      country: t.branch.country,
       ads,
     };
   }

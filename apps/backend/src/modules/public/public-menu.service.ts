@@ -55,6 +55,8 @@ export class PublicMenuService {
     return {
       branchName: branch.name,
       currency: branch.restaurant.currency,
+      // Grouping and decimal mark follow the market, not the guest's language.
+      country: branch.country,
       // The guest page previews prices. EXCLUSIVE branches store pre-tax
       // prices, so the page must know to gross them up before displaying them.
       taxMode: branch.taxMode,

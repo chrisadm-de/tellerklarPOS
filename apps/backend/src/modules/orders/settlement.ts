@@ -176,6 +176,12 @@ export function settlePayments(args: {
   allowPartial?: boolean;
   /** The restaurant's cash ceiling; 0 = no limit. Defaults when omitted. */
   maxCashTenderAmount?: number;
+  /**
+   * How the refusal names the two amounts. The caller supplies a formatter
+   * for the restaurant's market (10.000,00 € vs €10,000.00); the plain
+   * two-decimal default keeps the helper free of locale state.
+   */
+  formatMoney?: (value: number) => string;
 }): Settlement {
   const balance = round2(args.balance);
   const giftCardApplied = round2(args.giftCardApplied ?? 0);
@@ -245,8 +251,9 @@ export function settlePayments(args: {
     args.maxCashTenderAmount ?? DEFAULT_MAX_CASH_TENDER_TOTAL,
   );
   if (maxCashTenderAmount > 0 && cashTendered > maxCashTenderAmount) {
+    const money = args.formatMoney ?? ((value: number) => value.toFixed(2));
     throw new BadRequestException(
-      `A cash payment over ${maxCashTenderAmount.toFixed(2)} is not accepted (${cashTendered.toFixed(2)} handed over) - pay the rest by card`,
+      `A cash payment over ${money(maxCashTenderAmount)} is not accepted (${money(cashTendered)} handed over) - pay the rest by card`,
     );
   }
 

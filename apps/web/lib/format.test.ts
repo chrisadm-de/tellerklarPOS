@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { numberLocaleFor } from "@tellerklar-restaurant/types";
 import { createStaffFormat, formatCurrency } from "./format.ts";
 import { LOCALE_TAGS } from "./i18n/locales.ts";
 
@@ -39,6 +40,42 @@ test("staff prices use the current restaurant currency unless a record supplies 
   assert.match(pt.currency(25), /^R\$\s25,00$/);
   assert.match(fr.currency(25), /^25,00\s€$/);
   assert.match(pt.currency(25, "EUR"), /^€\s25,00$/);
+});
+
+test("a European market keeps European grouping even when the UI is English", () => {
+  // The number format belongs to the market; the words belong to the reader.
+  const norm = (v: string) => v.replaceAll(/[\s\u00a0\u202f]/g, " ");
+  const deInEnglish = createStaffFormat(LOCALE_TAGS.en, (key) => key, "EUR", "de-DE");
+  assert.equal(norm(deInEnglish.currency(10000)), "10.000,00 €");
+  assert.equal(deInEnglish.number(1234567.5, 2), "1.234.567,50");
+  assert.equal(deInEnglish.day("2026-11-05"), "5.11.2026");
+  // The language tag still drives the words.
+  assert.equal(deInEnglish.localeTag, "en-GB");
+  assert.equal(deInEnglish.numberLocaleTag, "de-DE");
+  // India keeps lakh grouping no matter which language the cashier reads.
+  const inrInEnglish = createStaffFormat(LOCALE_TAGS.en, (key) => key, "INR", "en-IN");
+  assert.equal(norm(inrInEnglish.currency(1234567.5)), "₹12,34,567.50");
+  // Without a market tag nothing changes for an existing installation.
+  const plain = createStaffFormat(LOCALE_TAGS.en, (key) => key, "BRL");
+  assert.equal(plain.currency(1234.5), "R$1,234.50");
+});
+
+test("numberLocaleFor gives every euro-area country its own convention", () => {
+  // Ireland and Malta write 1,234.56 like the UK; the rest of the euro area
+  // writes 1.234,56. Both are correct for their market - that is the point.
+  const decimal = (country: string) =>
+    new Intl.NumberFormat(numberLocaleFor(country, "en-GB"))
+      .formatToParts(1234.5)
+      .find((p) => p.type === "decimal")?.value;
+  for (const country of ["AT","BE","CY","DE","EE","ES","FI","FR","GR","HR","IT","LT","LU","LV","NL","PT","SI","SK"]) {
+    assert.equal(decimal(country), ",", `${country} must use a decimal comma`);
+  }
+  for (const country of ["IE", "MT"]) {
+    assert.equal(decimal(country), ".", `${country} keeps a decimal point`);
+  }
+  // Unknown or missing country falls back to the reader's language.
+  assert.equal(numberLocaleFor("ZZ", "en-GB"), "en-GB");
+  assert.equal(numberLocaleFor(null, "de-DE"), "de-DE");
 });
 
 test("staff prices, report numbers and calendar days follow each active locale independently", () => {

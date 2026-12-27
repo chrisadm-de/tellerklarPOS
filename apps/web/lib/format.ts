@@ -69,12 +69,19 @@ export function createStaffFormat(
   localeTag: string,
   t: (key: string, values?: Record<string, string | number>) => string,
   restaurantCurrency?: string,
+  /**
+   * Locale for numbers and calendar dates, when they must follow the market
+   * rather than the reader's language. A German restaurant read in English
+   * shows `10.000,00 €`, not `€10,000.00`; the words stay English either way.
+   */
+  numberLocaleTag: string = localeTag,
 ) {
   return {
     localeTag,
-    currency: (value: string | number, currency = restaurantCurrency) => formatCurrency(value, currency, localeTag),
+    numberLocaleTag,
+    currency: (value: string | number, currency = restaurantCurrency) => formatCurrency(value, currency, numberLocaleTag),
     number(value: number, fractionDigits?: number) {
-      return value.toLocaleString(localeTag, fractionDigits === undefined ? undefined : {
+      return value.toLocaleString(numberLocaleTag, fractionDigits === undefined ? undefined : {
         minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits,
       });
     },
@@ -83,7 +90,7 @@ export function createStaffFormat(
       const numeric = Number(value);
       if (!Number.isFinite(numeric)) return String(value);
       const decimals = typeof value === "string" ? value.match(/\.(\d+)$/)?.[1].length : undefined;
-      return numeric.toLocaleString(localeTag, {
+      return numeric.toLocaleString(numberLocaleTag, {
         minimumFractionDigits: Math.min(decimals ?? 0, 20), maximumFractionDigits: 20,
       });
     },
@@ -92,13 +99,13 @@ export function createStaffFormat(
       return Object.hasOwn(UNIT_LABELS, code) ? t(UNIT_LABELS[code as IngredientUnit]) : code;
     },
     percent(value: number, fractionDigits?: number) {
-      return (value / 100).toLocaleString(localeTag, {
+      return (value / 100).toLocaleString(numberLocaleTag, {
         style: "percent", minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits ?? 3,
       });
     },
     /** Date-only fields and business dates already have a calendar day, independent of the viewing device. */
     day(iso: string, options?: Intl.DateTimeFormatOptions) {
-      return new Date(iso.slice(0, 10) + "T00:00:00Z").toLocaleDateString(localeTag, { ...options, timeZone: "UTC" });
+      return new Date(iso.slice(0, 10) + "T00:00:00Z").toLocaleDateString(numberLocaleTag, { ...options, timeZone: "UTC" });
     },
     role(name?: string, label = name ?? "") {
       return name && Object.hasOwn(ROLE_LABELS, name) ? t(ROLE_LABELS[name as StaffRole]) : label;
