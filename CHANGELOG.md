@@ -1107,6 +1107,43 @@ now carries the master data too.
 - Verified: `tsc --noEmit` and `eslint` clean on the four touched files; JSON
   dictionaries parse.
 
+### 2026-12-27
+
+**The update button is offered only where it can actually work**
+
+Found while reviewing the k3s install (`kds-de.chriscybercheck.de`): the
+settings page said "Update available" and `POST /v1/system/update/apply`
+answered "This install has no updater". The message was correct — that install
+has no updater sidecar — but the button should never have been offered.
+
+- `apps/backend/src/system/update.service.ts` — `updateAvailable` now requires
+  an updater *and* a running version that is comparable. The old special case
+  treated only `currentVersion === 'dev'` as "any release is newer", so every
+  other unversioned build (`:edge` from CasaOS, a digest-pinned k3s deployment)
+  was compared through `parseSemver`, which reads `"edge"` as `0.0.0` — a
+  release therefore looked newer than a build that was 24 commits ahead of it.
+  Those same installs are exactly the ones `updater/server.js` refuses to move
+  (`isPinned('edge') === false` without `UPDATER_ALLOW_UNPINNED`), so the button
+  was a guaranteed failure. The condition is now
+  `hasUpdater && currentIsPinned && isNewer(...)` with
+  `currentIsPinned = /^\d+\.\d+\.\d+$/`; `building` follows the same gate, so
+  no "release building" badge appears for an update that cannot be applied.
+- `apps/web/app/(dashboard)/settings/updates/page.tsx` — the note that existed
+  for `dev` now covers every unversioned build and names the running value, so an
+  `:edge` install reads "in-app updates only work from a versioned install;
+  update via your deployment instead" instead of offering a dead button.
+- Unchanged behaviour: the deb package and any Compose install pinned to `x.y.z`
+  keep a working button. The signed digest path was verified end-to-end against
+  release `v1.55.0`: `digests.json` + `.sig` verify with the EC key from
+  `updater/update-signing.pub` (`crypto.verify` → true), and GHCR
+  `tellerklar-updater:1.55.0` → `sha256:74101a19…` matches the signed list.
+- Still open, and the reason CasaOS stays on `:edge`: pinning
+  `casaos/docker-compose.yml` to a version needs a published `2.0.0` image first.
+  `tellerklar-{backend,web,updater}:2.0.0` answer 404 on GHCR today, so a pin now
+  would break every install made from the raw manifest URL. Recorded in
+  `docs/upstream-base.md`.
+- Verified: `tsc --noEmit` clean for `apps/backend` and `apps/web`.
+
 ## Unchanged from upstream
 
 - `LICENSE` — the AGPL-3.0 text is byte-identical to the canonical version from

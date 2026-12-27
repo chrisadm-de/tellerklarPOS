@@ -48,16 +48,26 @@ export class UpdateService {
       );
     }
 
+    // The updater can only ever move a container whose current reference is
+    // comparable: a pinned tag (x.y.z) or a digest. A "dev" build from a local
+    // `up --build` and CasaOS ":edge" installs are not comparable (parseSemver
+    // would read "edge" as 0.0.0), so a release would look newer while it is
+    // actually the same commit or older — and the updater refuses the
+    // un-pinned conversion anyway (see updater/server.js isPinned()). Offer the
+    // button only when an updater is wired AND the running version is a
+    // x.y.z release tag.
+    const currentIsPinned = /^\d+\.\d+\.\d+$/.test(currentVersion);
+    const hasUpdater = !!process.env.UPDATER_URL;
     let imagePublished = true;
-    if (latestVersion && process.env.UPDATER_URL) {
+    if (latestVersion && hasUpdater && currentIsPinned) {
       imagePublished = (await this.imageTagExists(latestVersion)) !== false;
     }
 
     const newer =
       latestVersion !== null &&
-      (currentVersion === 'dev'
-        ? !!process.env.UPDATER_URL
-        : isNewer(latestVersion, currentVersion));
+      hasUpdater &&
+      currentIsPinned &&
+      isNewer(latestVersion, currentVersion);
     const info: VersionInfo = {
       currentVersion,
       latestVersion,

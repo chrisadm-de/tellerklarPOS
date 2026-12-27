@@ -173,9 +173,9 @@ export default function UpdatesPage() {
               )}
             </div>
 
-            {data.currentVersion === "dev" && (
+            {/^(\d+\.\d+\.\d+)$/.test(data.currentVersion) === false && (
               <p className="text-sm text-muted-foreground">
-                {t("Running a dev build — version comparison isn't meaningful here.")}
+                {t("Running an unversioned build ({currentVersion}) — in-app updates only work from a versioned install; update via your deployment instead.", { currentVersion: data.currentVersion })}
               </p>
             )}
 
