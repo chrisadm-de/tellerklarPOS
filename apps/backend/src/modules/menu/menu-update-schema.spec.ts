@@ -105,3 +105,38 @@ describe('menu PATCH schemas', () => {
     });
   });
 });
+
+// Found by CI on 2026-12-27 after the first version of these schemas shipped:
+// `strict()` rejected a PATCH that carried `pausedUntil`, and
+// `menu-pause.e2e-spec.ts` covers exactly that — a menu editor submitting an
+// older cached copy of the item while the kitchen is paused. Rejecting the
+// field fails a legitimate save; honouring it would let a stale copy resume a
+// live pause. The field is accepted and never written (the service drops it),
+// so the pause can only be changed through /items/:id/pause.
+describe('a stale editor copy may carry the pause, and it changes nothing', () => {
+  it('accepts pausedUntil in an item PATCH', () => {
+    expect(
+      menuItemUpdateSchema.safeParse({
+        description: 'Fresh',
+        pausedUntil: null,
+      }).success,
+    ).toBe(true);
+    expect(
+      menuItemUpdateSchema.safeParse({
+        description: 'Fresh',
+        pausedUntil: '2026-12-27T19:30:00.000Z',
+      }).success,
+    ).toBe(true);
+  });
+
+  // Still strict about everything else: accepting one known field must not
+  // reopen the hole the schema was added for.
+  it('still rejects branchId alongside pausedUntil', () => {
+    expect(
+      menuItemUpdateSchema.safeParse({
+        pausedUntil: null,
+        branchId: 'other-branch',
+      }).success,
+    ).toBe(false);
+  });
+});

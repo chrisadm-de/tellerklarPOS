@@ -183,8 +183,9 @@ export class MenuService {
     dto: MenuItemUpdateDto,
   ) {
     const existing = await this.getItem(branchId, id);
-    // Editors may send an entire cached item. Only the pause endpoint changes the pause.
-    const { modifierGroupIds, ...rest } = dto;
+    // Editors may send an entire cached item. Only the pause endpoint changes
+    // the pause, so a stale copy's pausedUntil is accepted and dropped here.
+    const { modifierGroupIds, pausedUntil: _pause, ...rest } = dto; // eslint-disable-line @typescript-eslint/no-unused-vars
     if (modifierGroupIds) {
       await this.assertModifierGroupsInBranch(branchId, modifierGroupIds);
     }

@@ -127,6 +127,11 @@ export const menuItemUpdateSchema = z
     barcode: z.string().nullable().optional(),
     isActive: z.boolean().optional(),
     modifierGroupIds: z.array(z.string()).optional(),
+    // Accepted and deliberately ignored: a menu editor can submit the item as
+    // it had cached it while the kitchen is paused, and only the pause endpoint
+    // may change the pause. Rejecting the field would fail a legitimate save
+    // with a 400; honouring it would let a stale copy resume a live pause.
+    pausedUntil: z.unknown().optional(),
   })
   .strict();
 export type MenuItemUpdateDto = z.infer<typeof menuItemUpdateSchema>;
