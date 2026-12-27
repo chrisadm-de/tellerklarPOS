@@ -1132,6 +1132,11 @@ has no updater sidecar — but the button should never have been offered.
   for `dev` now covers every unversioned build and names the running value, so an
   `:edge` install reads "in-app updates only work from a versioned install;
   update via your deployment instead" instead of offering a dead button.
+- `apps/web/lib/i18n/staff/{de,es,fr,it,pt}.json` — the replaced string gets a
+  translation in every staff catalog, and the old `dev` key is dropped so no
+  catalog carries an orphan. `staff-i18n.test.ts` enforces this; it failed the
+  first push with the missing key, which is how the gap surfaced rather than
+  shipped.
 - Unchanged behaviour: the deb package and any Compose install pinned to `x.y.z`
   keep a working button. The signed digest path was verified end-to-end against
   release `v1.55.0`: `digests.json` + `.sig` verify with the EC key from

@@ -2446,7 +2446,7 @@
   "Rows that will be imported": "Lignes qui seront importées",
   "Run payroll": "Calculer la paie",
   "Run {command}?": "Exécuter {command} ?",
-  "Running a dev build — version comparison isn't meaningful here.": "Version de développement. La comparaison de versions ne s’applique pas.",
+  "Running an unversioned build ({currentVersion}) — in-app updates only work from a versioned install; update via your deployment instead.": "Version non numérotée ({currentVersion}) — les mises à jour intégrées ne fonctionnent que depuis une installation versionnée ; mettez à jour via votre déploiement.",
   "Running low": "Stock bientôt épuisé",
   "Running:": "En cours :",
   "SDM file-read key (checks the MAC)": "Clé SDM de lecture du fichier (vérifie le MAC)",
