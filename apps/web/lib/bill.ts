@@ -23,6 +23,13 @@ export interface PaymentPlan {
 }
 
 /**
+ * Largest cash a single checkout may hand over. Exactly 10,000.00 stays
+ * allowed; only more is blocked and must partly go by card. Mirrors the
+ * server's settlePayments check, which sums all cash lines of one checkout.
+ */
+export const MAX_CASH_TENDER_TOTAL = 10_000;
+
+/**
  * What one payment entry means. `entered` is what the cashier typed (null =
  * they left it blank, meaning "the whole balance"). Cash may exceed the
  * balance - the rest is change. Any other method is capped at the balance,

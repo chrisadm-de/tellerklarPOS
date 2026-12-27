@@ -489,6 +489,7 @@
   "Cash due at register": "Espèces à remettre en caisse",
   "Cash expenses": "Dépenses en espèces",
   "Cash received": "Espèces reçues",
+  "Cash over {limit} is not accepted — please pay {over} or more by card.": "Le paiement en espèces de plus de {limit} n'est pas accepté — veuillez payer {over} ou plus par carte.",
   "Cash sales (net of cash refunds)": "Ventes en espèces (déduction faite des remboursements en espèces)",
   "Cashfree accepted the credentials.": "Cashfree a accepté les identifiants.",
   "Cashfree dashboard → Developers → API keys. Use the Test (sandbox) keys in Test mode.": "Dans le tableau de bord Cashfree, ouvrez Developers → API keys. En mode test, utilisez les clés de test (sandbox).",

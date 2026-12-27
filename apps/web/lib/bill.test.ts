@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { discountSummary, nextGuestShare, parseMoney, planPayment, splitShares } from "./bill.ts";
+import { discountSummary, MAX_CASH_TENDER_TOTAL, nextGuestShare, parseMoney, planPayment, splitShares } from "./bill.ts";
+
+test("the cash ceiling constant matches the server's settlement rule", () => {
+  assert.equal(MAX_CASH_TENDER_TOTAL, 10_000);
+});
 
 test("a blank entry pays the whole balance", () => {
   const p = planPayment({ remaining: 180, entered: null, method: "UPI" });

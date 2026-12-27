@@ -32,7 +32,7 @@ import {
 import { usePrintKot, usePrintOrderUsb, type PrintJobResult } from "@/hooks/use-print";
 import { useDisplaySettings } from "@/hooks/use-settings";
 import { api, ApiError } from "@/lib/api";
-import { discountSummary, nextGuestShare, parseMoney, planPayment, splitShares } from "@/lib/bill";
+import { discountSummary, MAX_CASH_TENDER_TOTAL, nextGuestShare, parseMoney, planPayment, splitShares } from "@/lib/bill";
 import { cn } from "@/lib/utils";
 import { publishDisplay } from "@/lib/customer-display";
 import { playPaymentReceived } from "@/lib/celebrate";
@@ -208,6 +208,11 @@ export function CheckoutPanel({
   const remainingDue = round2(balance - giftCardApplied);
   const entered = parseMoney(amountText);
   const plan = planPayment({ remaining: remainingDue, entered, method });
+  // GwG-style cash ceiling, mirroring the server's settlement check: the
+  // whole cash tender counts (applied plus any change handed over). Exactly
+  // 10,000.00 stays allowed; more must partly go by card.
+  const cashTendered = method === "CASH" && entered !== null ? Math.max(entered, plan.applied) : 0;
+  const cashOverLimit = cashTendered > MAX_CASH_TENDER_TOTAL;
   const split = Math.max(1, Math.floor(Number(splitCount) || 1));
   // Split the whole bill in cents, so the shares always add up to it. An odd
   // cent goes to the last guests; the prefill follows who has already paid.
@@ -696,6 +701,11 @@ export function CheckoutPanel({
                 placeholder={String(remainingDue)}
                 onChange={(e) => setAmountText(e.target.value)}
               />
+              {cashOverLimit && (
+                <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive" role="alert">
+                  {t("Cash over {limit} is not accepted — please pay {over} or more by card.", { limit: fmt.currency(MAX_CASH_TENDER_TOTAL), over: fmt.currency(round2(cashTendered - MAX_CASH_TENDER_TOTAL)) })}
+                </p>
+              )}
               {plan.valid && plan.change > 0 && (
                 <p className="rounded-lg bg-success/10 px-3 py-2 text-base font-semibold tabular-nums text-success" role="status">{t("Change due {formatCurrency}", { formatCurrency: fmt.currency(plan.change) })}</p>
               )}
@@ -809,7 +819,7 @@ export function CheckoutPanel({
         <Button
           className="h-12 w-full text-base"
           disabled={
-            checkout.isPending || !bill || repricing || billQuery.isFetching || !plan.valid
+            checkout.isPending || !bill || repricing || billQuery.isFetching || !plan.valid || cashOverLimit
           }
           onClick={handleCheckout}
         >

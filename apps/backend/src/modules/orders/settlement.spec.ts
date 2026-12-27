@@ -122,6 +122,56 @@ describe('discount helpers', () => {
 });
 
 describe('settlePayments', () => {
+  it('accepts exactly 10,000.00 in cash (limit is strict >)', () => {
+    const s = settlePayments({
+      balance: 10_000,
+      payments: [{ method: 'CASH', amount: 10_000 }],
+    });
+    expect(s.fullyPaid).toBe(true);
+  });
+
+  it('refuses a single cash payment above 10,000', () => {
+    expect(() =>
+      settlePayments({
+        balance: 50_000,
+        payments: [{ method: 'CASH', amount: 12_000 }],
+      }),
+    ).toThrow(/over 10000.00 is not accepted \(12000.00 handed over\)/);
+  });
+
+  it('refuses summed cash lines over 10,000 even beside card tender', () => {
+    expect(() =>
+      settlePayments({
+        balance: 50_000,
+        payments: [
+          { method: 'CASH', amount: 8_000 },
+          { method: 'CASH', amount: 3_000 },
+          { method: 'CARD', amount: 2_000 },
+        ],
+      }),
+    ).toThrow(/over 10000.00 is not accepted \(11000.00 handed over\)/);
+  });
+
+  it('counts cash change handed over, not just the applied amount', () => {
+    expect(() =>
+      settlePayments({
+        balance: 50_000,
+        payments: [{ method: 'CASH', amount: 9_500, tendered: 10_500 }],
+      }),
+    ).toThrow(/over 10000.00 is not accepted \(10500.00 handed over\)/);
+  });
+
+  it('allows 8,000 cash beside 5,000 card (mixed tender under the cap)', () => {
+    const s = settlePayments({
+      balance: 13_000,
+      payments: [
+        { method: 'CASH', amount: 8_000 },
+        { method: 'CARD', amount: 5_000 },
+      ],
+    });
+    expect(s.fullyPaid).toBe(true);
+  });
+
   it('settles an exact single payment', () => {
     const s = settlePayments({
       balance: 100,

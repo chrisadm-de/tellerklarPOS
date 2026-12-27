@@ -1569,6 +1569,7 @@ async function openPay() {
           <div class="tot"><span>Customer pays now</span><span>${payMoney(bill.total - st.balance)}</span></div>
           ${st.change > 0 ? `<div class="tot big ok"><span>Change to give</span><span>${payMoney(st.change)}</span></div>` : ''}
           ${!st.fullyPaid ? `<div class="tot big due"><span>Balance due${can('offlineOptions') ? ' (goes to dues)' : ''}</span><span>${payMoney(st.balance)}</span></div>` : ''}
+          ${st.cashOverLimit ? `<div class="note" role="alert">Cash over ${payMoney(10000)} is not accepted — please pay ${payMoney(st.cashTendered - 10000)} or more by card.</div>` : ''}
         </div>
         ${rows
           .map(
@@ -1591,7 +1592,7 @@ async function openPay() {
       <footer>${
         !st.fullyPaid && can('offlineOptions')
           ? `<button class="btn block" id="later" ${phoneOk(S.customer.phone) ? '' : 'aria-disabled="true"'}>Save sale &middot; ${payMoney(st.balance)} on credit</button>`
-          : `<button class="btn block" id="done" ${st.fullyPaid ? '' : 'disabled'}>Complete sale</button>`
+          : `<button class="btn block" id="done" ${st.fullyPaid && !st.cashOverLimit ? '' : 'disabled'}>Complete sale</button>`
       }</footer>`;
     root.querySelector('[data-close]').onclick = openCart;
     root.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => ((rows[Number(b.dataset.m.split(':')[0])].method = b.dataset.m.split(':')[1]), draw())));

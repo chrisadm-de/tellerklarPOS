@@ -488,6 +488,7 @@
   "Cash due at register": "Bar fällig an der Kasse",
   "Cash expenses": "Barausgaben",
   "Cash received": "Bargeld erhalten",
+  "Cash over {limit} is not accepted — please pay {over} or more by card.": "Barzahlung über {limit} wird nicht angenommen — bitte zahle {over} oder mehr mit Karte.",
   "Cash sales (net of cash refunds)": "Barverkäufe (nach Barerstattungen)",
   "Cashfree accepted the credentials.": "Cashfree hat die Zugangsdaten akzeptiert.",
   "Cashfree dashboard → Developers → API keys. Use the Test (sandbox) keys in Test mode.": "Cashfree-Dashboard → Developers → API keys. Im Testmodus die Test-Schlüssel (Sandbox) verwenden.",

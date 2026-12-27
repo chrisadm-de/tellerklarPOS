@@ -159,6 +159,14 @@ export interface Settlement {
  * on the cash lines (last first); an excess no cash line can absorb is an
  * error, never a silent overpayment.
  */
+/**
+ * Largest cash a single checkout may hand over, in currency units. Per line,
+ * the whole CASH tender counts (the amount applied plus any change), and all
+ * cash lines of one checkout add up. Exactly 10,000.00 stays allowed - only
+ * more is blocked. Mixed tender is deliberately unaffected.
+ */
+export const MAX_CASH_TENDER_TOTAL = 10_000;
+
 export function settlePayments(args: {
   balance: number;
   payments: PaymentLineInput[];
@@ -216,6 +224,23 @@ export function settlePayments(args: {
       cardTerminalLines: p.cardTerminalLines,
     };
   });
+
+  // GwG-style cash ceiling, enforced on what was actually handed over: a
+  // cash line's `tendered` when it gave one, else its applied amount. The
+  // excess pass below may later shrink a line, but handing over more than
+  // this much cash in one checkout is refused up front, whatever the balance.
+  // Per check the SUM of all cash lines: 8,000 cash + 5,000 card is fine,
+  // while 8,000 + 3,000 cash beside a 2,000 card is refused. Exactly
+  // 10,000.00 stays allowed - only more is blocked.
+  const cashTendered = args.payments.reduce(
+    (sum, p) => (p.method === 'CASH' ? round2(sum + (p.tendered ?? p.amount)) : sum),
+    0,
+  );
+  if (cashTendered > MAX_CASH_TENDER_TOTAL) {
+    throw new BadRequestException(
+      `A cash payment over ${MAX_CASH_TENDER_TOTAL.toFixed(2)} is not accepted (${cashTendered.toFixed(2)} handed over) - pay the rest by card`,
+    );
+  }
 
   let excess = round2(
     lines.reduce((sum, l) => sum + l.amount, 0) + giftCardApplied - balance,
