@@ -120,6 +120,7 @@ export function OnlinePayment({
             {create.isPending ? translate("Creating link…") : translate("Create payment link")}
           </Button>
           {pay?.status === "EXPIRED" && <p className="text-xs text-muted-foreground">{translate("The last link expired. Create a new one.")}</p>}
+          {pay?.status === "FAILED" && <p className="text-xs text-destructive" role="alert">{translate("The card payment was declined at the terminal. Create a new link and take another card or payment method.")}</p>}
         </>
       ) : null}
 

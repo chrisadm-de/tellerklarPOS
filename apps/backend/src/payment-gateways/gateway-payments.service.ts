@@ -255,7 +255,13 @@ export class GatewayPaymentsService {
     if (!p) throw new NotFoundException('Payment not found');
     if (
       !p.providerRef ||
-      (p.status !== 'CREATED' && p.status !== 'NEEDS_REVIEW')
+      // FAILED stays readable on purpose: a decline is a definite "no money
+      // yet", not a tombstone. A webhook or a retried tap can still report a
+      // capture on the same reference, and that must be recorded rather than
+      // silently dropped (money taken, bill left unpaid).
+      (p.status !== 'CREATED' &&
+        p.status !== 'NEEDS_REVIEW' &&
+        p.status !== 'FAILED')
     ) {
       return this.present(p);
     }
@@ -298,6 +304,18 @@ export class GatewayPaymentsService {
     if (remote.state === 'EXPIRED') {
       return this.present(
         await this.updateUnclaimed(p.id, ['CREATED'], { status: 'EXPIRED' }),
+      );
+    }
+    // A declined or aborted charge is a definite "no money moved". Closing
+    // the attempt is what lets the cashier see the decline and take another
+    // card. Before this branch existed the row stayed CREATED forever and the
+    // POS kept drawing the waiting card ("present the card") over a payment
+    // the provider had already declined. Verified on SumUp Solo: a failed
+    // reader checkout never creates a successful transaction, and the
+    // transaction resource reports FAILED.
+    if (remote.state === 'FAILED') {
+      return this.present(
+        await this.updateUnclaimed(p.id, ['CREATED'], { status: 'FAILED' }),
       );
     }
     if (remote.state !== 'PAID') return this.present(p);
@@ -415,7 +433,7 @@ export class GatewayPaymentsService {
     if (p.mode === 'TEST') {
       // A test payment proves the wiring but moved no money, so it must not
       // mark a real order as paid.
-      return this.updateUnclaimed(p.id, ['CREATED', 'NEEDS_REVIEW'], {
+      return this.updateUnclaimed(p.id, ['CREATED', 'NEEDS_REVIEW', 'FAILED'], {
         status: 'SUCCEEDED',
         providerPaymentId,
         note: 'Test payment: no real money moved and the order was left unpaid.',
@@ -426,7 +444,10 @@ export class GatewayPaymentsService {
       where: {
         id: p.id,
         appliedAt: null,
-        status: { in: ['CREATED', 'NEEDS_REVIEW'] },
+        // FAILED is claimable: an earlier decline does not forbid a later
+        // capture on the same reference, and refusing it here would leave a
+        // taken payment unsettled.
+        status: { in: ['CREATED', 'NEEDS_REVIEW', 'FAILED'] },
       },
       data: {
         appliedAt: new Date(),

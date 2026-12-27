@@ -188,6 +188,33 @@ describe('confirming a payment', () => {
     expect(pay.status).toBe('CREATED');
   });
 
+  it('closes a declined charge as FAILED instead of leaving it waiting', async () => {
+    // The SumUp Solo flow: the reader declines the card, so no successful
+    // transaction ever exists and the provider reports FAILED. Dropping that
+    // verdict kept the row CREATED forever, and the POS kept drawing the
+    // "present the card" waiting card over a payment that had already failed.
+    const { svc, orders, pay } = setup();
+    fake.fetchStatus.mockResolvedValue(
+      paid({ state: 'FAILED', paidMinor: 0, providerPaymentId: null }),
+    );
+    const r = await svc.refresh('gp1');
+    expect(orders.checkout).not.toHaveBeenCalled();
+    expect(pay.status).toBe('FAILED');
+    expect(pay.appliedAt).toBeNull();
+    expect(r.status).toBe('FAILED');
+  });
+
+  it('still settles a capture that arrives after an earlier decline', async () => {
+    // A FAILED row is a definite "no money yet", not a tombstone: the same
+    // reference can capture later. Refusing to re-read or claim it would drop
+    // money that was actually taken.
+    const { svc, orders, pay } = setup({ status: 'FAILED' });
+    fake.fetchStatus.mockResolvedValue(paid());
+    await svc.refresh('gp1');
+    expect(orders.checkout).toHaveBeenCalledTimes(1);
+    expect(pay.status).toBe('SUCCEEDED');
+  });
+
   it.each([
     ['less than requested', { paidMinor: 100 }],
     ['more than requested', { paidMinor: 99999 }],

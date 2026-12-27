@@ -1149,6 +1149,47 @@ has no updater sidecar — but the button should never have been offered.
   `docs/upstream-base.md`.
 - Verified: `tsc --noEmit` clean for `apps/backend` and `apps/web`.
 
+**A declined SumUp card payment is recorded as failed instead of waiting forever**
+
+Reported on `kds-de.chriscybercheck.de` against the SumUp adapter with a
+Virtual Solo reader: the reader showed `Transaction failed`, but the POS kept
+showing "Karte am Terminal auflegen" (`Present the card on the terminal`) and
+the row stayed `CREATED`. Reproduced for all six sandbox decline amounts
+(11,00 € declined, 42,51 € insufficient funds, 42,55 € incorrect PIN,
+42,54 € expired card, 42,41 € lost card, 42,91 € processing timeout).
+
+- Root cause was in the service, not the adapter. `SumUp.fetchStatus` correctly
+  returned `state: 'FAILED'` — confirmed by replaying the two GETs against
+  `api.sumup.com` with the stored TEST credentials: the reader-checkout GET
+  answers `404` (it is addressed by `checkout_id`, while `providerRef` is the
+  `client_transaction_id`), and the transaction lookup then answers
+  `200` with `status: "FAILED"`. A declined reader checkout never produces a
+  successful transaction, so that transaction resource is the only verdict
+  available. `GatewayPaymentsService.refresh()` had branches for `EXPIRED` and
+  `PAID` only, so `FAILED` fell through `if (remote.state !== 'PAID') return`,
+  the row was never closed, and the POS rendered the `CREATED` waiting card
+  indefinitely.
+- `apps/backend/src/payment-gateways/gateway-payments.service.ts` — `refresh()`
+  now closes a `remote.state === 'FAILED'` attempt via `updateUnclaimed` to
+  `FAILED`. `FAILED` is treated as "no money yet", not a tombstone: `refresh()`
+  and `apply()` both accept a `FAILED` row, so a capture that arrives later on
+  the same reference (webhook, retried tap) still settles instead of being
+  dropped with the money taken.
+- `apps/web/components/pos/online-payment.tsx` — a `FAILED` attempt now shows a
+  decline message instead of silently reverting to the create-link form.
+- `apps/web/app/(dashboard)/settings/payment-gateways/page.tsx` — the `FAILED`
+  row label was "Could not create link", which is wrong for a declined card. It
+  is now the neutral "Failed"; the old catalog key was dropped from every staff
+  catalog so no orphan remains.
+- `apps/web/lib/i18n/staff/{de,es,fr,it,pt}.json` — the new decline sentence is
+  translated in all five catalogs. `staff-i18n.test.ts` enforces key parity and
+  passed.
+- Tests: two new cases in `gateway-payments.service.spec.ts` — a decline closes
+  the row as `FAILED` without settling the order, and a later capture on an
+  already-`FAILED` row still settles. 55/55 payment-gateway tests pass.
+- Verified: `tsc --noEmit` clean for `apps/backend` and `apps/web`;
+  `staff-i18n.test.ts` 4/4.
+
 ## Unchanged from upstream
 
 - `LICENSE` — the AGPL-3.0 text is byte-identical to the canonical version from

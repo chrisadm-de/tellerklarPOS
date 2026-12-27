@@ -393,7 +393,10 @@ const PAY_LABEL: Record<string, string> = {
   SUCCEEDED: "Paid",
   CREATED: "Waiting for customer",
   EXPIRED: "Link expired",
-  FAILED: "Could not create link",
+  // FAILED covers two cases now: the provider refused to create the link, and
+  // the card was declined at the terminal. A neutral word is the only honest
+  // label; the detail (if any) is carried in the row's note.
+  FAILED: "Failed",
 };
 
 function PaymentRow({ r }: { r: GatewayPaymentRow }) {
