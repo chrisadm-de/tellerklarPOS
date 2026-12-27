@@ -37,16 +37,17 @@ export function computeBill(cart, { taxMode = 'INCLUSIVE', discountPercent = 0, 
   return { lines, subtotal, discountAmount, serviceCharge, tax, total };
 }
 
-/** Largest cash one checkout may hand over. Exactly 10,000.00 stays allowed -
- * only more is blocked and must partly go by card (mirrors the server's
- * settlePayments: all CASH rows of one checkout add up). */
+/** Default largest cash one checkout may hand over. Exactly the limit stays
+ * allowed - only more is blocked and must partly go by card (mirrors the
+ * server's settlePayments: all CASH rows of one checkout add up). The
+ * restaurant's maxCashTenderAmount overrides this; 0 = no limit. */
 export const MAX_CASH_TENDER_TOTAL = 10_000;
 
 /**
  * Turns what the cashier typed into payment rows the server accepts.
  * Cash handed over above the total is change, not a bigger payment.
  */
-export function settle(total, tenders) {
+export function settle(total, tenders, { maxCashTenderAmount = MAX_CASH_TENDER_TOTAL } = {}) {
   const rows = [];
   let remaining = total;
   let change = 0;
@@ -64,7 +65,8 @@ export function settle(total, tenders) {
     }
   }
   const cashTendered = tenders.reduce((sum, t) => (t.amount > 0 && t.method === 'CASH' ? sum + round2(t.amount) : sum), 0);
-  return { rows, change, balance: round2(Math.max(remaining, 0)), fullyPaid: remaining <= 0.004, cashTendered, cashOverLimit: cashTendered > MAX_CASH_TENDER_TOTAL };
+  const limit = round2(Number(maxCashTenderAmount));
+  return { rows, change, balance: round2(Math.max(remaining, 0)), fullyPaid: remaining <= 0.004, cashTendered, cashOverLimit: limit > 0 && cashTendered > limit, maxCashTenderAmount: limit };
 }
 
 /** The UPI deep link for the amount due (NPCI linking spec), as the server prints it. */

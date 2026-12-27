@@ -66,7 +66,7 @@ export async function createLocalAccount({ name, email, password, restaurant, ..
     local: true,
     generatedAt: new Date().toISOString(),
     user: { id: 'local', name, permissions: [] },
-    restaurant: { name: restaurant, ...settings, upiPayeeName: restaurant, maxManualDiscountPercent: 100 },
+    restaurant: { name: restaurant, ...settings, upiPayeeName: restaurant, maxManualDiscountPercent: 100, maxCashTenderAmount: 10000 },
     branch: { id: 'local', country, name: restaurant, address: null, phone: null, gstNumber: null, taxRegime: null, taxMode: 'INCLUSIVE', taxLabel: 'Tax', taxId: null, printerPaperWidthMm: 58, printerColumns: 32 },
     categories: [],
     items: [],

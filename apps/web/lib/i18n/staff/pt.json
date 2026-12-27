@@ -3857,5 +3857,7 @@
   "This branch is not in Germany. Set its country to Germany (DE) under General.": "Esta filial não está na Alemanha. Define o país para Alemanha (DE) em Geral.",
   "The URL must start with http:// or https://.": "O URL deve começar por http:// ou https://.",
   "Enter the CashBox ID from the fiskaltrust.Portal.": "Introduz o ID da CashBox do fiskaltrust.Portal.",
-  "Enter the CashBox access token from the fiskaltrust.Portal.": "Introduz o token de acesso da CashBox do fiskaltrust.Portal."
+  "Enter the CashBox access token from the fiskaltrust.Portal.": "Introduz o token de acesso da CashBox do fiskaltrust.Portal.",
+  "Highest cash payment": "Pagamento em dinheiro máximo",
+  "A checkout handing over more cash than this is refused and partly paid by card instead. 0 means no limit. All cash lines of one checkout add up.": "Um pagamento que entregue mais dinheiro do que este valor é recusado e pago parcialmente com cartão. 0 significa sem limite. Todas as linhas de dinheiro de um pagamento são somadas."
 }

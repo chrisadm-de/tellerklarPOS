@@ -29,6 +29,7 @@ export interface RestaurantSettings {
   onlinePriceAdjustValue: string;
   maxManualDiscountPercent: string;
   requireDiscountReason: boolean;
+  maxCashTenderAmount: string;
 }
 
 export interface BranchSettings {
@@ -75,6 +76,7 @@ export type DisplayRestaurant = Pick<
   | "id" | "name" | "legalName" | "logoUrl" | "currency" | "timezone"
   | "upiVpa" | "upiPayeeName" | "loyaltyPointValue" | "loyaltyEarnPerCurrency" | "referralEnabled" | "referralSharerPoints" | "referralReferredPoints" | "referralMinPurchase" | "onlineMinOrderAmount" | "onlinePriceAdjustKind" | "onlinePriceAdjustValue"
   | "maxManualDiscountPercent" | "requireDiscountReason"
+  | "maxCashTenderAmount"
 >;
 export type DisplayBranch = Pick<
   BranchSettings,

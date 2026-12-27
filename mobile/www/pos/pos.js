@@ -1531,7 +1531,8 @@ async function openPay() {
   const rows = savedSale?.payments.length
     ? savedSale.payments.map((p) => ({ ...p, amount: String(p.tendered ?? p.amount) }))
     : [{ method: 'CASH', amount: String(savedSale?.payLater ? 0 : bill.total) }];
-  const currentPayment = () => settle(bill.total, rows.map((r) => ({ ...r, amount: Number(r.amount) || 0 })));
+  const maxCashTenderAmount = Number(S.snap.restaurant.maxCashTenderAmount ?? 10000);
+  const currentPayment = () => settle(bill.total, rows.map((r) => ({ ...r, amount: Number(r.amount) || 0 })), { maxCashTenderAmount });
   let finished = false; // set once the sale commits; stale redraws must not restore Payment
   const paymentCurrency = savedSale ? saleCurrency(savedSale, S.snap.restaurant) : S.snap.restaurant.currency;
   const METHODS = paymentMethods(paymentCurrency);
@@ -1569,7 +1570,7 @@ async function openPay() {
           <div class="tot"><span>Customer pays now</span><span>${payMoney(bill.total - st.balance)}</span></div>
           ${st.change > 0 ? `<div class="tot big ok"><span>Change to give</span><span>${payMoney(st.change)}</span></div>` : ''}
           ${!st.fullyPaid ? `<div class="tot big due"><span>Balance due${can('offlineOptions') ? ' (goes to dues)' : ''}</span><span>${payMoney(st.balance)}</span></div>` : ''}
-          ${st.cashOverLimit ? `<div class="note" role="alert">Cash over ${payMoney(10000)} is not accepted — please pay ${payMoney(st.cashTendered - 10000)} or more by card.</div>` : ''}
+          ${st.cashOverLimit ? `<div class="note" role="alert">Cash over ${payMoney(st.maxCashTenderAmount)} is not accepted — please pay ${payMoney(st.cashTendered - st.maxCashTenderAmount)} or more by card.</div>` : ''}
         </div>
         ${rows
           .map(

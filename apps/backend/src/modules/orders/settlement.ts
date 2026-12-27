@@ -160,12 +160,13 @@ export interface Settlement {
  * error, never a silent overpayment.
  */
 /**
- * Largest cash a single checkout may hand over, in currency units. Per line,
- * the whole CASH tender counts (the amount applied plus any change), and all
- * cash lines of one checkout add up. Exactly 10,000.00 stays allowed - only
- * more is blocked. Mixed tender is deliberately unaffected.
+ * Default for the cash ceiling below: the largest cash a single checkout may
+ * hand over, in currency units. Per line, the whole CASH tender counts (the
+ * amount applied plus any change), and all cash lines of one checkout add up.
+ * Exactly the limit stays allowed - only more is blocked. A restaurant can
+ * configure its own limit (or 0 = no limit) via maxCashTenderAmount.
  */
-export const MAX_CASH_TENDER_TOTAL = 10_000;
+export const DEFAULT_MAX_CASH_TENDER_TOTAL = 10_000;
 
 export function settlePayments(args: {
   balance: number;
@@ -173,6 +174,8 @@ export function settlePayments(args: {
   /** Already applied from a gift card in this same settlement. */
   giftCardApplied?: number;
   allowPartial?: boolean;
+  /** The restaurant's cash ceiling; 0 = no limit. Defaults when omitted. */
+  maxCashTenderAmount?: number;
 }): Settlement {
   const balance = round2(args.balance);
   const giftCardApplied = round2(args.giftCardApplied ?? 0);
@@ -236,9 +239,13 @@ export function settlePayments(args: {
     (sum, p) => (p.method === 'CASH' ? round2(sum + (p.tendered ?? p.amount)) : sum),
     0,
   );
-  if (cashTendered > MAX_CASH_TENDER_TOTAL) {
+  // 0 = the restaurant turned the ceiling off; no other value can disable it.
+  const maxCashTenderAmount = round2(
+    args.maxCashTenderAmount ?? DEFAULT_MAX_CASH_TENDER_TOTAL,
+  );
+  if (maxCashTenderAmount > 0 && cashTendered > maxCashTenderAmount) {
     throw new BadRequestException(
-      `A cash payment over ${MAX_CASH_TENDER_TOTAL.toFixed(2)} is not accepted (${cashTendered.toFixed(2)} handed over) - pay the rest by card`,
+      `A cash payment over ${maxCashTenderAmount.toFixed(2)} is not accepted (${cashTendered.toFixed(2)} handed over) - pay the rest by card`,
     );
   }
 

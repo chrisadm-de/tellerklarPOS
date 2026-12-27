@@ -161,6 +161,34 @@ describe('settlePayments', () => {
     ).toThrow(/over 10000.00 is not accepted \(10500.00 handed over\)/);
   });
 
+  it('honours a lower per-restaurant limit', () => {
+    expect(() =>
+      settlePayments({
+        balance: 50_000,
+        payments: [{ method: 'CASH', amount: 6_000 }],
+        maxCashTenderAmount: 5_000,
+      }),
+    ).toThrow(/over 5000.00 is not accepted \(6000.00 handed over\)/);
+  });
+
+  it('lets exactly the configured limit through', () => {
+    const s = settlePayments({
+      balance: 5_000,
+      payments: [{ method: 'CASH', amount: 5_000 }],
+      maxCashTenderAmount: 5_000,
+    });
+    expect(s.fullyPaid).toBe(true);
+  });
+
+  it('treats 0 as the limit being off', () => {
+    const s = settlePayments({
+      balance: 50_000,
+      payments: [{ method: 'CASH', amount: 50_000 }],
+      maxCashTenderAmount: 0,
+    });
+    expect(s.fullyPaid).toBe(true);
+  });
+
   it('allows 8,000 cash beside 5,000 card (mixed tender under the cap)', () => {
     const s = settlePayments({
       balance: 13_000,

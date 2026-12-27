@@ -208,11 +208,13 @@ export function CheckoutPanel({
   const remainingDue = round2(balance - giftCardApplied);
   const entered = parseMoney(amountText);
   const plan = planPayment({ remaining: remainingDue, entered, method });
-  // GwG-style cash ceiling, mirroring the server's settlement check: the
-  // whole cash tender counts (applied plus any change handed over). Exactly
-  // 10,000.00 stays allowed; more must partly go by card.
+  // GwG-style cash ceiling as configured for the restaurant (0 = off),
+  // mirroring the server's settlement check: the whole cash tender counts
+  // (applied plus any change handed over). Exactly the limit stays allowed;
+  // more must partly go by card.
+  const maxCashTenderAmount = Number(settings?.restaurant.maxCashTenderAmount ?? MAX_CASH_TENDER_TOTAL);
   const cashTendered = method === "CASH" && entered !== null ? Math.max(entered, plan.applied) : 0;
-  const cashOverLimit = cashTendered > MAX_CASH_TENDER_TOTAL;
+  const cashOverLimit = maxCashTenderAmount > 0 && cashTendered > maxCashTenderAmount;
   const split = Math.max(1, Math.floor(Number(splitCount) || 1));
   // Split the whole bill in cents, so the shares always add up to it. An odd
   // cent goes to the last guests; the prefill follows who has already paid.
@@ -703,7 +705,7 @@ export function CheckoutPanel({
               />
               {cashOverLimit && (
                 <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive" role="alert">
-                  {t("Cash over {limit} is not accepted — please pay {over} or more by card.", { limit: fmt.currency(MAX_CASH_TENDER_TOTAL), over: fmt.currency(round2(cashTendered - MAX_CASH_TENDER_TOTAL)) })}
+                  {t("Cash over {limit} is not accepted — please pay {over} or more by card.", { limit: fmt.currency(maxCashTenderAmount), over: fmt.currency(round2(cashTendered - maxCashTenderAmount)) })}
                 </p>
               )}
               {plan.valid && plan.change > 0 && (

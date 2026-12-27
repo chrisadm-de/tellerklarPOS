@@ -49,6 +49,7 @@ import {
   discountPercentOf,
   manualDiscountEntry,
   settlePayments,
+  DEFAULT_MAX_CASH_TENDER_TOTAL,
   type Bill,
 } from './settlement';
 import type { SplitOrderDto, TaxMode } from '@tellerklar-restaurant/types';
@@ -2157,6 +2158,9 @@ export class OrdersService {
           payments: dto.payments,
           giftCardApplied,
           allowPartial: dto.allowPartial,
+          maxCashTenderAmount: Number(
+            branch.restaurant.maxCashTenderAmount ?? DEFAULT_MAX_CASH_TENDER_TOTAL,
+          ),
         });
 
         // Store credit is tender just like a gift card: debit the wallet for

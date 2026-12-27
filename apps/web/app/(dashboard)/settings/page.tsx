@@ -203,6 +203,7 @@ function GeneralSettingsForm({
   const [adjustDir, setAdjustDir] = useState<"cheaper" | "costlier">(initialAdjust < 0 ? "cheaper" : "costlier");
   const [adjustValue, setAdjustValue] = useState(String(Math.abs(initialAdjust)));
   const [maxDiscount, setMaxDiscount] = useState(String(Number(restaurant.maxManualDiscountPercent ?? 100)));
+  const [maxCashTender, setMaxCashTender] = useState(String(Number(restaurant.maxCashTenderAmount ?? 10000)));
   const [requireReason, setRequireReason] = useState(!!restaurant.requireDiscountReason);
   const logoInputRef = useRef<HTMLInputElement>(null);
   const uploadLogo = useUploadRestaurantLogo();
@@ -245,6 +246,7 @@ function GeneralSettingsForm({
         onlinePriceAdjustValue: (adjustDir === "cheaper" ? -1 : 1) * Math.abs(Number(adjustValue) || 0),
         maxManualDiscountPercent: Math.min(Math.max(Number(maxDiscount) || 0, 0), 100),
         requireDiscountReason: requireReason,
+        maxCashTenderAmount: Math.max(Number(maxCashTender) || 0, 0),
       },
       {
         onSuccess: () => saveToast.success(t("Restaurant details saved")),
@@ -562,6 +564,23 @@ function GeneralSettingsForm({
               />
               {t("Require a reason for every discount")}
             </label>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="r-max-cash">{t("Highest cash payment")}</Label>
+              <Input
+                id="r-max-cash"
+                type="number"
+                min="0"
+                step="0.01"
+                value={maxCashTender}
+                onChange={(e) => setMaxCashTender(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">
+                {t("A checkout handing over more cash than this is refused and partly paid by card instead. 0 means no limit. All cash lines of one checkout add up.")}
+              </p>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

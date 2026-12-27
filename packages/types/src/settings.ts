@@ -37,6 +37,9 @@ export const restaurantSettingsSchema = z.object({
   onlinePriceAdjustValue: z.coerce.number().min(-100000).max(100000).optional(),
   maxManualDiscountPercent: z.coerce.number().min(0).max(100).optional(),
   requireDiscountReason: z.boolean().optional(),
+  // Largest cash one checkout may hand over (all CASH tender lines add up).
+  // 0 = no limit; the default ceiling on the server is 10,000.
+  maxCashTenderAmount: z.coerce.number().min(0).max(1000000).optional(),
 });
 export type RestaurantSettingsDto = z.infer<typeof restaurantSettingsSchema>;
 

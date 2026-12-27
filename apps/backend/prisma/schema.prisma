@@ -98,6 +98,10 @@ model Restaurant {
   maxManualDiscountPercent Decimal @default(100) @db.Decimal(5, 2)
   requireDiscountReason    Boolean @default(false)
 
+  // GwG-oriented cash ceiling: the largest cash a single checkout may hand
+  // over (all CASH tender lines of that checkout add up). 0 = no limit.
+  maxCashTenderAmount      Decimal @default(10000) @db.Decimal(12, 2)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
