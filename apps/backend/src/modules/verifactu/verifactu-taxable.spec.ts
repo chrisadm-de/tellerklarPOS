@@ -35,6 +35,12 @@ function order(over: Record<string, number> = {}) {
 
 function svc() {
   const s: any = Object.create(VerifactuService.prototype);
+  // This file tests the taxable-base arithmetic, not the deployment switch, so
+  // it runs with the feature ON. The switch itself is covered by
+  // verifactu-kill-switch.spec.ts.
+  s.config = {
+    get: (k: string) => (k === 'VERIFACTU_ENABLED' ? 'true' : undefined),
+  };
   s.problems = () => [];
   s.append = jest.fn(async (_tx: any, args: any) => args);
   return s;

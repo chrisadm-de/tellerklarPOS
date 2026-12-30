@@ -1,6 +1,6 @@
 # OWASP bug hunt — 27 December 2026
 
-<!-- qms: id=QMS-22 version=1.3 stand=2026-12-30 autor=OpenClaw freigabe=offen naechste-pruefung=2027-06-27 -->
+<!-- qms: id=QMS-22 version=1.4 stand=2026-12-30 autor=OpenClaw freigabe=offen naechste-pruefung=2027-06-27 -->
 
 **Reviewed commit:** `cd3b63f8` (`master`). **Scope:** `apps/backend/src` (~87k lines) and
 `apps/web/{app,components,lib,hooks}` (~56k lines). **Method:** 12 parallel read-only
@@ -97,7 +97,24 @@ and locking that account out. The same applied to every scrubbed token column. T
 fixture for V1's own spec hit it; the guard now excludes scrubbed columns from the update
 set, and the spec pins it separately (red-proven on its own).
 
-**Measured:** backend unit 1153 passed / 13 skipped (opt-in e2e), the pre-existing
+### VERI*FACTU switched off (C5, C6)
+
+C5 and C6 are defects in the Spanish VERI*FACTU path. This deployment is German, and
+VERI*FACTU is implemented but never certified, so the feature is switched off rather
+than repaired — the code stays for a fork that needs it, the exposure does not.
+
+`VERIFACTU_ENABLED` must be exactly `true`; anything else (including unset) is off. When
+off, no order is even read at checkout, no fiscal record is written, no invoice number is
+consumed, the minute-sweep returns before touching the table, and `/v1/verifactu/*`
+answers 404. That closes C5 (the unlocked F2 duplicate guard) and C6 (the per-process
+submission flag) for this installation by unreachability, not by a fix: neither site can
+be reached when no record can be created.
+
+This is a deliberate, documented decision, not a repair. Re-enabling is a single act and
+returns both defects to their open state, which is why the register entry K-04 was
+rewritten to say so.
+
+**Measured:** backend unit 1160 passed / 13 skipped (opt-in e2e), the pre-existing
 `sync-offline` e2e 12/12, the new e2e 11/11, `tsc` clean in backend and web, `eslint`
 clean on every touched file. Full migration chain applies to an empty database.
 

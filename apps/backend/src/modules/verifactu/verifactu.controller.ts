@@ -4,6 +4,7 @@ import {
   Controller,
   Get,
   Header,
+  NotFoundException,
   Post,
   Put,
   Query,
@@ -34,12 +35,26 @@ export class VerifactuController {
     private readonly branchAccess: BranchAccessService,
   ) {}
 
+  /**
+   * The whole surface is dark unless the operator opted in. 404 rather than
+   * 400: on an installation that never enabled VERI*FACTU the feature does not
+   * exist, and naming it to a caller who guessed the path leaks nothing useful.
+   * The message still tells an operator what to set.
+   */
+  private assertEnabled() {
+    if (this.service.isDisabled())
+      throw new NotFoundException(
+        'VERI*FACTU is not enabled in this deployment (VERIFACTU_ENABLED is not "true").',
+      );
+  }
+
   @Auth('settings.manage')
   @Get('settings')
   async settings(
     @CurrentUser() user: SessionUser,
     @Query('branchId') branchId: string,
   ) {
+    this.assertEnabled();
     await this.branchAccess.assertAccess(user.restaurantId, branchId);
     return this.service.getSettings(user.restaurantId, branchId);
   }
@@ -51,6 +66,7 @@ export class VerifactuController {
     @Query('branchId') branchId: string,
     @Body() body: unknown,
   ) {
+    this.assertEnabled();
     await this.branchAccess.assertAccess(user.restaurantId, branchId);
     const parsed = settingsSchema.safeParse(body);
     if (!parsed.success)
@@ -77,6 +93,7 @@ export class VerifactuController {
     @UploadedFile() file: { buffer: Buffer } | undefined,
     @Body('password') password: string,
   ) {
+    this.assertEnabled();
     await this.branchAccess.assertAccess(user.restaurantId, branchId);
     if (!file)
       throw new BadRequestException(
@@ -99,6 +116,7 @@ export class VerifactuController {
     @Query('take') take?: string,
     @Query('skip') skip?: string,
   ) {
+    this.assertEnabled();
     await this.branchAccess.assertAccess(user.restaurantId, branchId);
     return this.service.records(
       user.restaurantId,
@@ -114,6 +132,7 @@ export class VerifactuController {
     @CurrentUser() user: SessionUser,
     @Query('branchId') branchId: string,
   ) {
+    this.assertEnabled();
     await this.branchAccess.assertAccess(user.restaurantId, branchId);
     return this.service.verifyChain(user.restaurantId, branchId);
   }
@@ -124,6 +143,7 @@ export class VerifactuController {
     @CurrentUser() user: SessionUser,
     @Query('branchId') branchId: string,
   ) {
+    this.assertEnabled();
     await this.branchAccess.assertAccess(user.restaurantId, branchId);
     return this.service.sendNow(user.restaurantId, branchId);
   }
@@ -136,6 +156,7 @@ export class VerifactuController {
     @CurrentUser() user: SessionUser,
     @Query('branchId') branchId: string,
   ) {
+    this.assertEnabled();
     await this.branchAccess.assertAccess(user.restaurantId, branchId);
     return this.service.exportXml(user.restaurantId, branchId);
   }
