@@ -164,7 +164,7 @@ run('Attendance (e2e)', () => {
   it('only attendance managers can list or correct', async () => {
     await cashier.get(`${A}${q}`).expect(403);
     await cashier
-      .patch(`${A}/${recId}`)
+      .patch(`${A}/${recId}${q}`)
       .send({ note: 'x', reason: 'because' })
       .expect(403);
     const list = await owner.get(`${A}${q}`).expect(200);
@@ -172,8 +172,8 @@ run('Attendance (e2e)', () => {
   });
 
   it('a correction needs a reason, sane times and no overlap', async () => {
-    await owner.patch(`${A}/${recId}`).send({ note: 'x' }).expect(400); // no reason
-    await owner.patch(`${A}/${recId}`).send({ reason: 'why' }).expect(400); // nothing to change
+    await owner.patch(`${A}/${recId}${q}`).send({ note: 'x' }).expect(400); // no reason
+    await owner.patch(`${A}/${recId}${q}`).send({ reason: 'why' }).expect(400); // nothing to change
     const rec = await prisma.attendance.findUniqueOrThrow({
       where: { id: recId },
     });
@@ -182,13 +182,13 @@ run('Attendance (e2e)', () => {
     expect(
       (
         await owner
-          .patch(`${A}/${recId}`)
+          .patch(`${A}/${recId}${q}`)
           .send({ clockOutAt: before(rec.clockInAt, -1000), reason: 'bad' })
       ).body.message,
     ).toMatch(/after clock-in/);
     expect(
       (
-        await owner.patch(`${A}/${recId}`).send({
+        await owner.patch(`${A}/${recId}${q}`).send({
           clockOutAt: new Date(Date.now() + 3_600_000).toISOString(),
           reason: 'future',
         })
@@ -196,7 +196,7 @@ run('Attendance (e2e)', () => {
     ).toMatch(/future/);
     expect(
       (
-        await owner.patch(`${A}/${recId}`).send({
+        await owner.patch(`${A}/${recId}${q}`).send({
           clockInAt: before(rec.clockInAt, -26 * 3_600_000),
           reason: 'long',
         })
@@ -223,13 +223,13 @@ run('Attendance (e2e)', () => {
       },
     });
     const ov = await owner
-      .patch(`${A}/${first.id}`)
+      .patch(`${A}/${first.id}${q}`)
       .send({ clockOutAt: at(5).toISOString(), reason: 'overlap' });
     expect(ov.status).toBe(400);
     expect(ov.body.message).toMatch(/overlaps/);
     // Stretching within the gap is fine.
     const fits = await owner
-      .patch(`${A}/${first.id}`)
+      .patch(`${A}/${first.id}${q}`)
       .send({ clockOutAt: at(3).toISOString(), reason: 'fits the gap' });
     expect(fits.body.message ?? fits.status).toBe(200);
     await prisma.attendance.deleteMany({
@@ -245,7 +245,7 @@ run('Attendance (e2e)', () => {
     // Only valid if that is not in the future; the shift started "now", so shift it back.
     const start = new Date(Date.now() - 10 * 3_600_000);
     const res = await owner
-      .patch(`${A}/${recId}`)
+      .patch(`${A}/${recId}${q}`)
       .send({
         clockInAt: start.toISOString(),
         clockOutAt: new Date(start.getTime() + 8 * 3_600_000).toISOString(),
@@ -270,7 +270,7 @@ run('Attendance (e2e)', () => {
 
   it('another restaurant cannot see or correct it', async () => {
     await other
-      .patch(`${A}/${recId}`)
+      .patch(`${A}/${recId}${q}`)
       .send({ note: 'hijack', reason: 'nope' })
       .expect(404);
     const otherBranch = (await other.get('/api/v1/branches').expect(200))
@@ -299,7 +299,7 @@ run('Attendance (e2e)', () => {
         status: 'FINALIZED',
       },
     });
-    const r = await owner.patch(`${A}/${rec.id}`).send({
+    const r = await owner.patch(`${A}/${rec.id}${q}`).send({
       clockOutAt: new Date(`${year}-03-10T13:00:00Z`).toISOString(),
       reason: 'late edit',
     });

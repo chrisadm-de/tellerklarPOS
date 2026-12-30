@@ -55,6 +55,10 @@ run('instance backup scheduling (PostgreSQL)', () => {
     process.env = {
       ...previousEnv,
       S3_BACKUP_ENDPOINT: 'http://127.0.0.1:1',
+      // The service refuses an S3 endpoint on a private address unless the
+      // operator opts in (C14). This suite talks to a stubbed client on
+      // localhost on purpose, so it is exactly the case that opt-in exists for.
+      BACKUP_ALLOW_PRIVATE: 'true',
       JWT_SECRET: 'test-backup-schedule-key-only',
       S3_BACKUP_BUCKET: 'test',
       S3_BACKUP_ACCESS_KEY_ID: 'test',
