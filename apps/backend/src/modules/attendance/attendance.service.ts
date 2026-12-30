@@ -198,6 +198,7 @@ export class AttendanceService {
    */
   async correct(
     restaurantId: string,
+    branchId: string,
     actorId: string,
     id: string,
     dto: {
@@ -208,8 +209,12 @@ export class AttendanceService {
       reason: string;
     },
   ) {
+    // C10: scoped to the caller's branch, not only to the tenant. A manager with
+    // attendance.manage in one branch could otherwise rewrite a timesheet in a
+    // sibling branch of the same restaurant — the audit entry named the record
+    // but nothing tied the correction to the branch the permission came from.
     const rec = await this.prisma.attendance.findFirst({
-      where: { id, branch: { restaurantId } },
+      where: { id, branchId, branch: { restaurantId } },
     });
     if (!rec) throw new NotFoundException('Attendance record not found');
 

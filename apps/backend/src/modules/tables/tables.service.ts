@@ -28,8 +28,8 @@ export class TablesService {
   ) {}
 
   /** Service view hides inactive floors and tables the active layout leaves out; the editor sees all. */
-  listFloors(branchId: string, forEditing = false) {
-    return this.prisma.floor.findMany({
+  async listFloors(branchId: string, forEditing = false, withQrToken = false) {
+    const floors = await this.prisma.floor.findMany({
       where: { branchId, ...(forEditing ? {} : { isActive: true }) },
       orderBy: { sortOrder: 'asc' },
       include: {
@@ -43,6 +43,20 @@ export class TablesService {
         },
       },
     });
+
+    // `qrToken` is a permanent guest-ordering credential: whoever holds it can
+    // place orders at that table from anywhere. A `tables.view` holder needs
+    // the floor plan, not the credential, so it is only included for callers
+    // that may print or regenerate the codes (`tables.manage`). Stripped here
+    // rather than in the query so the same rows serve both callers; null is
+    // what the client already treats as "no code yet".
+    if (withQrToken) return floors;
+    // Spread first, then overwrite: `qrToken: null` is written last, so the
+    // real token never survives, and no unused binding is needed to drop it.
+    return floors.map((floor) => ({
+      ...floor,
+      tables: floor.tables.map((table) => ({ ...table, qrToken: null })),
+    }));
   }
 
   createFloor(branchId: string, dto: FloorDto) {

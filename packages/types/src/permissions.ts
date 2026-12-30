@@ -57,6 +57,9 @@ export const PERMISSIONS = [
   { key: "nfc.manage", label: "Manage NFC Table Tags & Table Ordering Mode", category: "Tables" },
   { key: "table.session", label: "Open & Close Table Sessions (guest ordering codes)", category: "Tables" },
   { key: "ratings.view", label: "View Customer Ratings", category: "CRM" },
+  // Spending the restaurant's paid LLM key. Deliberately its own key rather
+  // than riding an unrelated one: the assistant costs real money per call.
+  { key: "ai.use", label: "Use the AI Assistant", category: "Admin" },
 ] as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[number]["key"];
@@ -122,7 +125,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<StaffRole, PermissionKey[]> = {
     "inventory.manage", "reports.access", "kds.manage",
     "reservations.manage", "customers.manage", "refunds.process",
     "attendance.manage", "delivery.manage", "staff.manage", "accounting.manage", "invoices.manage", "marketing.manage", "operations.manage",
-    "menu.price", "table.session", "ratings.view", "nfc.manage",
+    "menu.price", "table.session", "ratings.view", "nfc.manage", "ai.use",
   ],
   CASHIER: [
     "table.session", "orders.create", "orders.edit", "orders.accept", "bills.print", "discounts.apply",
@@ -136,7 +139,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<StaffRole, PermissionKey[]> = {
   CHEF: ["kds.manage", "orders.accept", "menu.manage", "menu.view", "production.record", "production.post", "production.quality"],
   BARTENDER: ["orders.create", "orders.accept", "kds.manage", "menu.view", "tables.view"],
   DELIVERY_STAFF: ["orders.edit", "delivery.manage", "delivery.rider"],
-  ACCOUNTANT: ["sales.view", "dashboard.sales.view", "reports.access", "reports.financial.view", "data.export", "accounting.manage", "invoices.manage"],
+  ACCOUNTANT: ["sales.view", "dashboard.sales.view", "reports.access", "reports.financial.view", "data.export", "accounting.manage", "invoices.manage", "ai.use"],
   INVENTORY_MANAGER: ["inventory.manage", "reports.access"],
   // Runs the Stock Journal (production, transfers, waste, corrections, quality, reversals) and can see the menu,
   // but not suppliers, purchasing, recipes or other inventory settings.

@@ -4,11 +4,15 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import type {
   MenuCategoryDto,
+  MenuCategoryUpdateDto,
   MenuItemDto,
   MenuItemPauseDto,
+  MenuItemUpdateDto,
   ModifierGroupDto,
+  ModifierGroupUpdateDto,
 } from '@tellerklar-restaurant/types';
 import { isValidVatRate, allowedVatRates } from '@tellerklar-restaurant/types';
 import { AuditService } from '../../audit/audit.service';
@@ -53,10 +57,21 @@ export class MenuService {
   async updateCategory(
     branchId: string,
     id: string,
-    dto: Partial<MenuCategoryDto>,
+    dto: MenuCategoryUpdateDto,
   ) {
     await this.assertCategoryInBranch(branchId, id);
-    return this.prisma.menuCategory.update({ where: { id }, data: dto });
+    // Explicit allowlist, not `data: dto`: Prisma writes any scalar a caller
+    // puts in the object, so a raw spread would let a PATCH move the row to
+    // another branch via branchId (or set any other column).
+    const data: Prisma.MenuCategoryUpdateInput = {
+      ...(dto.name !== undefined ? { name: dto.name } : {}),
+      ...(dto.sortOrder !== undefined ? { sortOrder: dto.sortOrder } : {}),
+      ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+      ...(dto.showOnWebsite !== undefined
+        ? { showOnWebsite: dto.showOnWebsite }
+        : {}),
+    };
+    return this.prisma.menuCategory.update({ where: { id }, data });
   }
 
   async deleteCategory(branchId: string, id: string) {
@@ -165,10 +180,11 @@ export class MenuService {
     branchId: string,
     id: string,
     userId: string,
-    dto: Partial<MenuItemDto> & { pausedUntil?: unknown },
+    dto: MenuItemUpdateDto,
   ) {
     const existing = await this.getItem(branchId, id);
-    // Editors may send an entire cached item. Only the pause endpoint changes the pause.
+    // Editors may send an entire cached item. Only the pause endpoint changes
+    // the pause, so a stale copy's pausedUntil is accepted and dropped here.
     const { modifierGroupIds, pausedUntil: _pause, ...rest } = dto; // eslint-disable-line @typescript-eslint/no-unused-vars
     if (modifierGroupIds) {
       await this.assertModifierGroupsInBranch(branchId, modifierGroupIds);
@@ -192,7 +208,54 @@ export class MenuService {
           })),
         });
       }
-      return tx.menuItem.update({ where: { id }, data: rest });
+      // Explicit allowlist, not `data: rest` — same reasoning as
+      // updateCategory: branchId and every non-editable column stay put.
+      const data: Prisma.MenuItemUpdateInput = {
+        ...(rest.categoryId !== undefined
+          ? { category: { connect: { id: rest.categoryId } } }
+          : {}),
+        ...(rest.stationId !== undefined
+          ? rest.stationId
+            ? { station: { connect: { id: rest.stationId } } }
+            : { station: { disconnect: true } }
+          : {}),
+        ...(rest.name !== undefined ? { name: rest.name } : {}),
+        ...(rest.sku !== undefined ? { sku: rest.sku } : {}),
+        ...(rest.description !== undefined
+          ? { description: rest.description }
+          : {}),
+        ...(rest.imageUrl !== undefined ? { imageUrl: rest.imageUrl } : {}),
+        ...(rest.price !== undefined ? { price: rest.price } : {}),
+        ...(rest.halfPrice !== undefined ? { halfPrice: rest.halfPrice } : {}),
+        ...(rest.taxRatePercent !== undefined
+          ? { taxRatePercent: rest.taxRatePercent }
+          : {}),
+        ...(rest.costPrice !== undefined ? { costPrice: rest.costPrice } : {}),
+        ...(rest.prepTimeMinutes !== undefined
+          ? { prepTimeMinutes: rest.prepTimeMinutes }
+          : {}),
+        ...(rest.calories !== undefined ? { calories: rest.calories } : {}),
+        ...(rest.isVeg !== undefined ? { isVeg: rest.isVeg } : {}),
+        ...(rest.isVegan !== undefined ? { isVegan: rest.isVegan } : {}),
+        ...(rest.isJain !== undefined ? { isJain: rest.isJain } : {}),
+        ...(rest.isHalal !== undefined ? { isHalal: rest.isHalal } : {}),
+        ...(rest.isGlutenFree !== undefined
+          ? { isGlutenFree: rest.isGlutenFree }
+          : {}),
+        ...(rest.spiceLevel !== undefined
+          ? { spiceLevel: rest.spiceLevel }
+          : {}),
+        ...(rest.allergens !== undefined ? { allergens: rest.allergens } : {}),
+        ...(rest.availableFrom !== undefined
+          ? { availableFrom: rest.availableFrom }
+          : {}),
+        ...(rest.availableTo !== undefined
+          ? { availableTo: rest.availableTo }
+          : {}),
+        ...(rest.barcode !== undefined ? { barcode: rest.barcode } : {}),
+        ...(rest.isActive !== undefined ? { isActive: rest.isActive } : {}),
+      };
+      return tx.menuItem.update({ where: { id }, data });
     });
 
     // Price is the single most owner-relevant field here, so it's logged
@@ -438,7 +501,7 @@ export class MenuService {
   async updateModifierGroup(
     branchId: string,
     id: string,
-    dto: Partial<ModifierGroupDto>,
+    dto: ModifierGroupUpdateDto,
   ) {
     await this.assertModifierGroupInBranch(branchId, id);
 
@@ -470,10 +533,23 @@ export class MenuService {
               where: { id: optionId },
               data: { ...data, sortOrder: i },
             });
-          else
+          else {
+            // A new option needs a name; the update DTO makes it optional
+            // because an edit of an existing option may leave it alone.
+            if (!m.name)
+              throw new BadRequestException('Every new option needs a name.');
             await tx.modifier.create({
-              data: { ...data, sortOrder: i, groupId: id },
+              data: {
+                name: m.name,
+                priceAdjustment: m.priceAdjustment,
+                taxRatePercent: m.taxRatePercent,
+                kitchenNote: m.kitchenNote,
+                isDefault: m.isDefault,
+                sortOrder: i,
+                groupId: id,
+              },
             });
+          }
         }
         for (const gone of current.filter((m) => !keep.has(m.id))) {
           const used = await tx.orderItemModifier.count({
@@ -487,9 +563,19 @@ export class MenuService {
           else await tx.modifier.delete({ where: { id: gone.id } });
         }
       }
+      // Explicit allowlist, not `data: rest` — a PATCH must never be able to
+      // rewrite branchId or any other column through the body.
+      const data: Prisma.ModifierGroupUpdateInput = {
+        ...(rest.name !== undefined ? { name: rest.name } : {}),
+        ...(rest.minSelect !== undefined ? { minSelect: rest.minSelect } : {}),
+        ...(rest.maxSelect !== undefined ? { maxSelect: rest.maxSelect } : {}),
+        ...(rest.isRequired !== undefined
+          ? { isRequired: rest.isRequired }
+          : {}),
+      };
       return tx.modifierGroup.update({
         where: { id },
-        data: rest,
+        data,
         include: ACTIVE_MODIFIERS,
       });
     });

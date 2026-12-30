@@ -46,6 +46,13 @@ type ApplyOpts = {
    * applying its own pull, or a single-restaurant install) means no restriction.
    */
   tenantAnchor?: string | null;
+  /**
+   * Set only on the SERVER side of a push (origin is a device id): the rows come
+   * from a peer that holds the shared key, not from an operator's session. A
+   * peer may add accounts but never decide what an account may do — see
+   * holdPeerAuthority(). A client applying its own pull leaves this false.
+   */
+  peerAuthority?: boolean;
 };
 
 const PULL_PAGE = 500;
@@ -65,6 +72,20 @@ const DEVICE_ID = /^[A-Za-z0-9_-]{8,100}$/;
  * one restaurant's data, so the tenant guard does not apply.
  */
 const GLOBAL_SYNCED_TABLES = new Set(['permissions', 'gateway_webhook_events']);
+
+/**
+ * Tables that define what a staff account may do. A peer holds the shared
+ * sync key, not a person's session, so it must never be able to define
+ * authority: without this, a device could push its own user row with the
+ * OWNER roleId (the upsert rewrites every column) or re-grant itself
+ * permissions. Role rows still travel server -> device on a pull so a new
+ * install adopts its roles; only peer pushes are refused.
+ */
+const PEER_FORBIDDEN_TABLES = new Set([
+  'roles',
+  'role_permissions',
+  'user_permission_overrides',
+]);
 
 /**
  * Rows where losing one side of a concurrent edit costs money, stock or a customer's order. When last-writer-wins
@@ -111,6 +132,16 @@ export type SyncState =
 export class SyncService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger(SyncService.name);
   private meta: Map<string, TableMeta> | null = null;
+  /**
+   * Columns sync_scrub() strips from a row on the way in and out (password and
+   * PIN hashes, TOTP secrets, kiosk/table/device tokens). The upsert must never
+   * write them: the scrubbed row arrives without the key, jsonb_populate_record
+   * fills the column with NULL, and ON CONFLICT DO UPDATE would then blank the
+   * value the receiving installation already holds — a peer push of its own user
+   * row locks that account out (passwordHash is NOT NULL, so it becomes the '!'
+   * placeholder from sync_prepare_row). Captured once, like tableMeta().
+   */
+  private scrubCols: Map<string, Set<string>> | null = null;
   private timer: NodeJS.Timeout | null = null;
   private running: Promise<unknown> | null = null;
 
@@ -242,6 +273,28 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
     return m;
   }
 
+  private async scrubbedColumns(): Promise<Map<string, Set<string>>> {
+    if (this.scrubCols) return this.scrubCols;
+    // sync_scrub returns jsonb (an array of column names); unnest it here
+    // rather than casting, which Postgres refuses (jsonb -> text[]).
+    const rows = await this.prisma.$queryRawUnsafe<
+      { t: string; col: string | null }[]
+    >(
+      `SELECT c.relname AS t, j.col
+         FROM pg_class c
+         LEFT JOIN LATERAL jsonb_array_elements_text(sync_scrub(c.relname)) AS j(col) ON true
+        WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r'
+          AND sync_is_synced_table(c.relname)`,
+    );
+    const m = new Map<string, Set<string>>();
+    for (const r of rows) {
+      if (!m.has(r.t)) m.set(r.t, new Set());
+      if (r.col) m.get(r.t)!.add(r.col);
+    }
+    this.scrubCols = m;
+    return m;
+  }
+
   private q(id: string) {
     return `"${id.replace(/"/g, '""')}"`;
   }
@@ -267,6 +320,7 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
     opts: ApplyOpts,
   ): Promise<ApplyResult> {
     const meta = await this.tableMeta();
+    await this.scrubbedColumns();
     const result: ApplyResult = { applied: 0, skipped: 0, conflicts: [] };
     const { changes: safe, clamped } = await this.clampSkewed(changes);
     if (clamped.length) await this.journalSkew(clamped, opts.origin);
@@ -390,6 +444,9 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
     // belongs to another restaurant. Thrown inside the change's SAVEPOINT, so
     // it lands in result.conflicts and the rest of the batch still applies.
     if (opts.tenantAnchor) await this.assertTenant(tx, c, t, opts.tenantAnchor);
+    const peerRow = opts.peerAuthority
+      ? await this.holdPeerAuthority(tx, c, t)
+      : c.row;
     const newer = await tx.$queryRawUnsafe<{ ok: boolean }[]>(
       `SELECT NOT EXISTS (
          SELECT 1 FROM sync_changes WHERE tbl = $1 AND "pkKey" = $2
@@ -420,8 +477,12 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
         JSON.stringify(c.pk),
       );
     } else {
+      // A scrubbed column must not be written on conflict: the incoming row
+      // does not carry it, so EXCLUDED holds NULL/default and the update would
+      // wipe the credential or token this installation already has.
+      const scrubbed = this.scrubCols?.get(c.tbl) ?? new Set<string>();
       const sets = t.cols
-        .filter((x) => !t.pk.includes(x))
+        .filter((x) => !t.pk.includes(x) && !scrubbed.has(x))
         .map((x) => `${this.q(x)} = EXCLUDED.${this.q(x)}`);
       const onConflict = sets.length
         ? `ON CONFLICT (${pkCols}) DO UPDATE SET ${sets.join(', ')}`
@@ -433,7 +494,7 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
       await tx.$executeRawUnsafe(
         `INSERT INTO ${tbl} SELECT * FROM jsonb_populate_record(NULL::${tbl}, sync_prepare_row($1, $2::jsonb)) ${onConflict}`,
         c.tbl,
-        JSON.stringify(c.row),
+        JSON.stringify(peerRow),
       );
     }
     return true;
@@ -761,6 +822,11 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
 
   async pull(since: bigint, device: string, limit = PULL_PAGE) {
     await this.touchPeer(device, 'pull');
+    // A peer gets its own restaurant's changes plus the global ones (the
+    // permission dictionary), never another tenant's orders, payments and
+    // customers. On the shipped single-restaurant install the anchor is null
+    // and the filter is a no-op, exactly as before.
+    const anchor = await this.tenantAnchor();
     const rows = await this.prisma.$queryRawUnsafe<
       {
         seq: string;
@@ -780,9 +846,12 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
       `SELECT seq::text, tbl, sync_clean_row(tbl, pk) AS pk, "pkKey", op,
               CASE WHEN row IS NULL THEN NULL ELSE sync_clean_row(tbl, row) END AS row,
               ts, origin FROM sync_changes
-        WHERE seq > $1 ORDER BY sync_changes.seq LIMIT $2`,
+        WHERE seq > $1
+          AND ($3::text IS NULL OR tenant IS NULL OR tenant = $3::text)
+        ORDER BY sync_changes.seq LIMIT $2`,
       since,
       limit,
+      anchor,
     );
     const nextSeq = rows.length ? rows[rows.length - 1].seq : since.toString();
     const mine = rows
@@ -830,12 +899,63 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
         JSON.stringify(c.row),
       );
       tenant = rows[0]?.tenant ?? null;
+      // The row at this primary key may already belong to someone else. A peer
+      // that re-sends a foreign id with its own branchId would pass the check
+      // above and the upsert below would rewrite that row's every column.
+      const stored = await tx.$queryRawUnsafe<{ tenant: string | null }[]>(
+        `SELECT sync_tenant_of($1, to_jsonb(x)) AS tenant FROM ${tbl} x
+          WHERE (${pkCols}) = (SELECT ${pkCols} FROM jsonb_populate_record(NULL::${tbl}, $2::jsonb))`,
+        c.tbl,
+        JSON.stringify(c.pk),
+      );
+      if (stored.length && stored[0].tenant !== anchor) {
+        throw new Error(
+          `the row at this key belongs to another restaurant (sync tenant guard)`,
+        );
+      }
     }
     if (tenant !== anchor) {
       throw new Error(
         `row belongs to another restaurant, not ${anchor} (sync tenant guard)`,
       );
     }
+  }
+
+  /**
+   * Keeps a peer's push inside the bounds of a peer: it may add accounts so a
+   * new install adopts them, but the columns that decide what an account may
+   * do are never peer-writable. Role-defining tables are refused outright; an
+   * existing users row keeps its roleId, isActive and restaurantId whatever the
+   * push says, and a peer may not delete an account (that is the lockout
+   * vector). A refusal throws inside the change's SAVEPOINT, so it lands in the
+   * conflict journal and the rest of the batch still applies.
+   */
+  private async holdPeerAuthority(
+    tx: Tx,
+    c: SyncChange,
+    t: TableMeta,
+  ): Promise<Record<string, unknown> | null> {
+    if (PEER_FORBIDDEN_TABLES.has(c.tbl))
+      throw new Error(
+        `"${c.tbl}" defines account authority and is not peer-writable`,
+      );
+    if (c.tbl !== 'users') return c.row;
+    if (c.op === 'D') throw new Error('a peer may not delete a staff account');
+    const tbl = this.q(c.tbl);
+    const pkCols = t.pk.map((p) => this.q(p)).join(', ');
+    const stored = await tx.$queryRawUnsafe<Record<string, unknown>[]>(
+      `SELECT to_jsonb(x) AS row FROM ${tbl} x
+        WHERE (${pkCols}) = (SELECT ${pkCols} FROM jsonb_populate_record(NULL::${tbl}, $1::jsonb))`,
+      JSON.stringify(c.pk),
+    );
+    if (!stored.length) return c.row; // a new account: adopt it as sent
+    const keep = stored[0].row as Record<string, unknown>;
+    return {
+      ...c.row,
+      roleId: keep.roleId,
+      isActive: keep.isActive,
+      restaurantId: keep.restaurantId,
+    };
   }
 
   /**
@@ -866,6 +986,7 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
       origin: device,
       tieWins: false,
       tenantAnchor,
+      peerAuthority: true,
     });
   }
 

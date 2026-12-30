@@ -3043,6 +3043,8 @@
   "Update": "Aggiorna",
   "Update and restart the application?": "Aggiornare e riavviare l’applicazione?",
   "Update available": "Aggiornamento disponibile",
+  "Could not check images": "Impossibile verificare le immagini",
+  "{latestVersion} is newer, but the image registry could not be reached to confirm it is published. Check again in a few minutes.": "{latestVersion} è più recente, ma il registro delle immagini non era raggiungibile per confermare che sia pubblicata. Riprova tra qualche minuto.",
   "Update failed: {value}. The old version is still running.": "Aggiornamento non riuscito: {value}. È ancora in esecuzione la versione precedente.",
   "Update finished. Reload when you are ready.": "Aggiornamento completato. Ricarica la pagina quando vuoi.",
   "Update now": "Aggiorna ora",
@@ -3859,5 +3861,9 @@
   "Enter the CashBox ID from the fiskaltrust.Portal.": "Inserisci l’ID CashBox dal fiskaltrust.Portal.",
   "Enter the CashBox access token from the fiskaltrust.Portal.": "Inserisci il token di accesso della CashBox dal fiskaltrust.Portal.",
   "Highest cash payment": "Pagamento in contanti massimo",
-  "A checkout handing over more cash than this is refused and partly paid by card instead. 0 means no limit. All cash lines of one checkout add up.": "Una cassa che consegna più contanti di questo importo viene rifiutata e pagata invece parzialmente con carta. 0 significa nessun limite. Tutte le righe in contanti di una cassa si sommano."
+  "A checkout handing over more cash than this is refused and partly paid by card instead. 0 means no limit. All cash lines of one checkout add up.": "Una cassa che consegna più contanti di questo importo viene rifiutata e pagata invece parzialmente con carta. 0 significa nessun limite. Tutte le righe in contanti di una cassa si sommano.",
+  "Use the AI Assistant": "Usa l'assistente IA",
+  "Continue": "Continua",
+  "Confirm your password to start setting up two-factor authentication.": "Conferma la tua password per iniziare a configurare l'autenticazione a due fattori.",
+  "You do not have permission to print table cards.": "Non hai il permesso di stampare le tessere dei tavoli."
 }

@@ -196,8 +196,39 @@ export class HrService {
     }));
   }
 
-  async setPay(branchId: string, userId: string, dto: StaffPayDto) {
+  async setPay(
+    branchId: string,
+    actorId: string,
+    userId: string,
+    dto: StaffPayDto,
+  ) {
     await this.assertStaffInBranch(branchId, userId);
+
+    // C9: the pay profile is per PERSON (StaffPay is keyed by userId), while the
+    // action is taken from one branch. For someone who works in two branches,
+    // the manager of either one would otherwise set what both payrolls pay.
+    // So a pay change needs the actor to be responsible for every branch the
+    // person works in — not merely for the branch the request names.
+    const [target, actor] = await Promise.all([
+      this.prisma.userBranch.findMany({
+        where: { userId },
+        select: { branchId: true },
+      }),
+      this.prisma.userBranch.findMany({
+        where: { userId: actorId },
+        select: { branchId: true },
+      }),
+    ]);
+    const mine = new Set(actor.map((l) => l.branchId));
+    const uncovered = target
+      .map((l) => l.branchId)
+      .filter((b) => b !== branchId && !mine.has(b));
+    if (uncovered.length > 0) {
+      throw new BadRequestException(
+        'This person also works in another branch, and pay is set per person, not per branch. ' +
+          'Only someone responsible for all of their branches can change it.',
+      );
+    }
     return this.prisma.staffPay.upsert({
       where: { userId },
       create: {

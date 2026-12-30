@@ -28,6 +28,7 @@ import {
 import { z } from 'zod';
 import { CurrentIntegrationKey } from '../common/decorators/current-integration-key.decorator';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
+import { PERSONAL_DATA_SCOPE } from './integrations.service';
 import { IntegrationApiKeyGuard } from '../common/guards/integration-api-key.guard';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import type { IntegrationKeyContext } from './integrations.service';
@@ -140,9 +141,15 @@ export class IntegrationsController {
   @ApiOperation({
     summary: "A signed-in customer's points, rewards and referral link",
     description:
-      'Looks the customer up by mobile number (creating the profile if new) and returns their points balance, what it is worth, the rewards it buys, and their personal referral code. Call it only for a customer your own site has signed in. Needs the orders:write scope.',
+      'Looks the customer up by mobile number (creating the profile if new) and returns their points balance, what it is worth, the rewards it buys, and their personal referral code. Call it only for a customer your own site has signed in. Needs orders:write (it may create the profile) and orders:read_customer, because the answer is personal data: a name, a phone number, a redeemable balance and a referral code that earns money.',
   })
-  @RequireScope('orders:write')
+  // C8: orders:write alone could not read a customer's name or phone anywhere
+  // else in this API — getOrder gates exactly that behind orders:read_customer.
+  // This endpoint returns the same class of data (balance, personal referral
+  // code) keyed by an arbitrary phone number, so it needs the same scope. The
+  // guard requires ALL listed scopes, so this adds the PII gate without dropping
+  // the write it needs to create a profile.
+  @RequireScope('orders:write', PERSONAL_DATA_SCOPE)
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Post('locations/:branchId/rewards')
   @UsePipes(new ZodValidationPipe(integrationRewardsLookupSchema))

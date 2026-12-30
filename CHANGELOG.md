@@ -1190,6 +1190,59 @@ the row stayed `CREATED`. Reproduced for all six sandbox decline amounts
 - Verified: `tsc --noEmit` clean for `apps/backend` and `apps/web`;
   `staff-i18n.test.ts` 4/4.
 
+**OWASP pass: sync credentials, sync tenancy, menu PATCH and the AI endpoint**
+
+A read-only hunt over the backend (~87k lines) and the web app (~56k lines) with twelve
+parallel readers, then each headline finding verified against the code. The report is
+`docs/OWASP-BUG-HUNT-2026-12-27.md` (QMS-22); five of its findings are fixed here, the
+rest is recorded with severity and reachability.
+
+- `apps/backend/prisma/migrations/20261227130000_sync_peer_authority_and_tenant_pull`
+  — `sync_changes` gains a `tenant` column, stamped by the capture trigger and by
+  `sync_seed()`, with a fallback to the row's last known tenant so a cascade delete
+  (whose branch is already gone when the child trigger fires) is not mistaken for a
+  global change. `pull()` filters on it, so a peer holding the shared `SYNC_API_KEY`
+  no longer receives another restaurant's orders, payments and customers. The filter is
+  a no-op on the shipped single-restaurant install, where `tenantAnchor()` is null.
+- `apps/backend/src/sync/sync.service.ts` — `assertTenant` also checks the row already
+  stored at the pushed primary key, so a peer can no longer take over a foreign row by
+  re-sending its id with its own `branchId`. `holdPeerAuthority` keeps `roleId`,
+  `isActive` and `restaurantId` of an existing user row at the stored values, refuses
+  `roles` / `role_permissions` / `user_permission_overrides` from a peer outright, and
+  refuses a peer-initiated account delete — previously any device with the shared key
+  could push itself the OWNER role or deactivate the owner. A *new* account still syncs,
+  so a device adopts its staff, and arrives with the unusable password hash.
+- `apps/backend/src/sync/sync.service.ts` — the upsert no longer writes the columns
+  `sync_scrub()` strips. The scrubbed row arrives without `passwordHash`, the record
+  cast fills the column with NULL and `ON CONFLICT DO UPDATE` would have written it,
+  turning a peer push of its own user row into an account lockout. The same applied to
+  every scrubbed token column (`kioskToken`, `qrToken`, device tokens). Found by this
+  change's own test fixture, then fixed and red-proven separately.
+- `packages/types/src/menu.ts` — strict partial update schemas for categories, items and
+  modifier groups, written out field by field rather than `.partial()` on the create
+  schemas: `.partial()` still applies a field's `.default()` for an absent key, so a
+  name-only edit of a modifier group reset `minSelect`/`maxSelect`/`isRequired` and
+  replaced its options with `[]`. `.strict()` rejects an unknown key, so a body carrying
+  `branchId` is a 400 rather than a cross-tenant row move.
+- `apps/backend/src/modules/menu/{menu.controller,menu.service}.ts` — the three PATCH
+  routes validate with those schemas, and the service writes an explicit field allowlist
+  instead of spreading the body into `prisma.*.update({ data })`. A new modifier option
+  must still carry a name, which the partial schema makes optional.
+- `apps/backend/src/ai/{ai.controller,ai-chat.schema}.ts` — `POST /v1/ai/chat` validates
+  its body (client `system` messages refused, so the server's guide prompt cannot be
+  overridden; image mime list and size cap; at most 20 messages), and both AI routes are
+  throttled (30/min chat, 20/min execute) instead of riding the 300/min app default.
+  Still open by decision: which permission a caller needs — the endpoint currently only
+  requires a valid staff session, so any account can spend the restaurant's LLM key.
+- Tests: `src/modules/menu/menu-update-schema.spec.ts` (10),
+  `src/ai/ai-chat.schema.spec.ts` (11), `test/sync-tenant-authority.e2e-spec.ts` (8,
+  including the credential-preservation case) and `test/menu-patch-authority.e2e-spec.ts`
+  (3, with a positive control). The sync guards and the credential guard were each
+  removed again to prove the tests fail without them.
+- Verified: backend unit 1128 passed / 13 skipped, `sync-offline` e2e 12/12, the new
+  e2e 11/11, `tsc --noEmit` clean for `apps/backend` and `apps/web`, `eslint` clean on
+  every touched file, and the full migration chain applies to an empty database.
+
 ## Unchanged from upstream
 
 - `LICENSE` — the AGPL-3.0 text is byte-identical to the canonical version from

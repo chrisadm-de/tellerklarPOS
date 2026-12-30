@@ -64,6 +64,21 @@ export class TwoFactorService {
       );
   }
 
+  /**
+   * Re-authentication for a 2FA state change. A session cookie alone is not
+   * enough to enrol or remove a second factor: a stolen session would
+   * otherwise let an attacker enrol their own authenticator and keep access
+   * after the cookie expires, having locked the real owner out.
+   */
+  private async assertPassword(userId: string, password: string) {
+    const u = await this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { passwordHash: true },
+    });
+    if (!(await bcrypt.compare(password, u.passwordHash)))
+      throw new UnauthorizedException('Incorrect password');
+  }
+
   private fail(userId: string): never {
     const f = this.failures.get(userId);
     const fresh = !f || Date.now() >= f.until;
@@ -152,7 +167,8 @@ export class TwoFactorService {
   }
 
   /** Starts enrolment: stores a pending secret; not active until confirmed. */
-  async setup(userId: string) {
+  async setup(userId: string, password: string) {
+    await this.assertPassword(userId, password);
     const u = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
       select: {
@@ -176,7 +192,8 @@ export class TwoFactorService {
   }
 
   /** Confirms enrolment with a first valid code; returns recovery codes once. */
-  async enable(userId: string, code: string) {
+  async enable(userId: string, password: string, code: string) {
+    await this.assertPassword(userId, password);
     const u = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
       select: { twoFactorEnabled: true, twoFactorSecret: true },
@@ -220,8 +237,7 @@ export class TwoFactorService {
     });
     if (!u.twoFactorEnabled)
       throw new BadRequestException('Two-factor authentication is not on');
-    if (!(await bcrypt.compare(password, u.passwordHash)))
-      throw new UnauthorizedException('Incorrect password');
+    await this.assertPassword(userId, password);
     await this.verifyLogin(u, code);
     await this.clear(userId);
     await this.audit.record({

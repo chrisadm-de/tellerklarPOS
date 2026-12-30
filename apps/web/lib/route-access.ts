@@ -26,6 +26,16 @@ export function canOpen(pathname: string, held: readonly string[], routes: reado
   return !needed || permissionSatisfied(held, needed);
 }
 
+/**
+ * Pages that are not menu entries but still carry a permission of their own.
+ * /ask is reached from the assistant sheet and the settings links, never from
+ * the sidebar, so it cannot ride NAV_ITEMS — but a page that spends the
+ * restaurant's paid LLM key must not render for a role that may not use it.
+ */
+export const EXTRA_GATED_ROUTES: readonly GatedRoute[] = [
+  { href: "/ask", permission: "ai.use" },
+];
+
 /** Where to send someone who opened a page they cannot use (e.g. a waiter after login). */
 export function firstAllowedHref(held: readonly string[], routes: readonly GatedRoute[]): string | undefined {
   return routes.find((r) => !r.permission || permissionSatisfied(held, r.permission))?.href;

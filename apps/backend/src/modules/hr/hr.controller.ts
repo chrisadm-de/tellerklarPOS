@@ -164,7 +164,7 @@ export class HrController {
     @Body() body: StaffPayDto,
   ) {
     await this.access(u, branchId);
-    return this.hr.setPay(branchId, userId, body);
+    return this.hr.setPay(branchId, u.id, userId, body);
   }
 
   // --- Payroll ---

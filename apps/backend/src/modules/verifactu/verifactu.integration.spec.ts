@@ -33,6 +33,10 @@ d('VERI*FACTU against PostgreSQL', () => {
   const config = new ConfigService({
     JWT_SECRET: 'test-secret',
     VERIFACTU_PRODUCER_ID: 'U0000000000000000000',
+    // This suite covers the ENABLED path, so it opts in explicitly. The service
+    // is off by default now (VERIFACTU_ENABLED must be "true"); without this the
+    // whole file would silently assert nothing.
+    VERIFACTU_ENABLED: 'true',
   });
   const audit = { record: jest.fn().mockResolvedValue(undefined) };
   const svc = new VerifactuService(prisma, config, audit as never);

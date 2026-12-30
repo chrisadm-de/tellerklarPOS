@@ -34,7 +34,7 @@ const ctx: ExportContext = {
     swBrand: 'TellerKlar',
     swVersion: '1.53.0',
     baseCurrency: 'EUR',
-    tse: { id: 1, serial: 'TSE-4711' },
+    tseList: [{ id: 1, serial: 'TSE-4711' }],
   },
   company: {
     name: 'Testgastronomie GmbH',

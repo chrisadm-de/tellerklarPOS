@@ -36,6 +36,7 @@ import { Auth } from '../../common/decorators/auth.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { BranchAccessService } from '../../common/services/branch-access.service';
 import { DsfinvKService } from './dsfinv-k.service';
+import { withDatasetComment } from './dsfinv-k.build';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -197,7 +198,14 @@ export class DsfinvKController {
     });
     archive.pipe(res);
 
-    archive.append(files.indexXml, { name: 'index.xml' });
+    // C1: say in the dataset header what the export left out. The table set is
+    // fixed by index.xml, so a skip cannot get a file of its own; silence here
+    // reads to an auditor as an omission.
+    const indexXml = withDatasetComment(
+      files.indexXml.toString('utf8'),
+      plan.datasetNote,
+    );
+    archive.append(indexXml, { name: 'index.xml' });
     archive.append(files.dtd, { name: 'gdpdu-01-09-2004.dtd' });
 
     for (const file of this.service.filesOf(plan)) {

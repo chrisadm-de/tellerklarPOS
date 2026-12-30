@@ -9,7 +9,7 @@ import { useRealtime } from "@/hooks/use-realtime";
 import { NativeBridge } from "@/components/native/native-bridge";
 import { BtPrinterDialog } from "@/components/native/bt-printer-dialog";
 import { NAV_ITEMS } from "@/components/layout/nav-items";
-import { canOpen, firstAllowedHref } from "@/lib/route-access";
+import { EXTRA_GATED_ROUTES, canOpen, firstAllowedHref } from "@/lib/route-access";
 import { ApiError, setUnauthorizedHandler } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { StaffLocaleProvider } from "@/lib/i18n/staff-provider";
@@ -45,7 +45,10 @@ function StaffDashboard({ children }: { children: React.ReactNode }) {
   // browser error page and lose its place.
   const sessionEnded = isError && error instanceof ApiError && (error.status === 401 || error.status === 403);
   const permissions = data?.user.permissions;
-  const allowed = !permissions || canOpen(pathname ?? "", permissions, NAV_ITEMS);
+  // The menu decides which links render; the gate below decides which URL may
+  // open, including pages that are not menu entries (/ask).
+  const gatedRoutes = [...NAV_ITEMS, ...EXTRA_GATED_ROUTES];
+  const allowed = !permissions || canOpen(pathname ?? "", permissions, gatedRoutes);
   const fallback = permissions ? firstAllowedHref(permissions, NAV_ITEMS) : undefined;
 
   useEffect(() => {

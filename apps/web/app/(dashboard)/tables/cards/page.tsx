@@ -5,6 +5,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useBranch } from "@/hooks/use-branch";
+import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
 import { useFloors } from "@/hooks/use-tables";
 import { toast } from "@/lib/toast";
 
@@ -13,9 +14,25 @@ import { toast } from "@/lib/toast";
 export default function TableCardsPage() {
   const { t: translate } = useI18n();
   const { branchId } = useBranch();
+  const { data: me } = useCurrentUser();
+  // The floor list only carries each table's qrToken for a caller who may
+  // manage tables, so this page needs that permission to have anything to
+  // print — otherwise it would render "no QR code yet" for every table.
+  const canManage = hasPermission(me?.user, "tables.manage");
   const { data: floors, isLoading } = useFloors(branchId, true);
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   const tables = (floors ?? []).flatMap((f) => f.tables.map((t) => ({ ...t, floorName: f.name })));
+
+  if (me && !canManage) {
+    return (
+      <div className="flex flex-col gap-6">
+        <h1 className="text-[32px] font-semibold tracking-tight text-foreground">{translate("Table cards")}</h1>
+        <Card className="p-5 text-sm text-muted-foreground">
+          {translate("You do not have permission to print table cards.")}
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-6">

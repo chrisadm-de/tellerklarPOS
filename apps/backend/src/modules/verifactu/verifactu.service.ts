@@ -71,6 +71,27 @@ export class VerifactuService {
     private readonly audit: AuditService,
   ) {}
 
+  /**
+   * Hard off unless the operator opts in.
+   *
+   * VERI*FACTU is implemented but not certified (see docs/verifactu.md), and
+   * this deployment is German: fiskaltrust/KassenSichV is the applicable
+   * regime. The switch defaults to OFF so no fiscal record is ever written or
+   * submitted by accident — an accidental submission to a tax authority is not
+   * something a rollback can undo. Setting VERIFACTU_ENABLED=true is the single
+   * explicit act that turns it back on.
+   */
+  private disabled(): boolean {
+    return (
+      (this.config.get<string>('VERIFACTU_ENABLED') ?? '').trim() !== 'true'
+    );
+  }
+
+  /** Public read of the switch, so the controller can answer without work. */
+  isDisabled(): boolean {
+    return this.disabled();
+  }
+
   // ---- producer identity (a legal fact only the software producer can supply) ----
   producer() {
     const get = (k: string, d: string) =>
@@ -415,6 +436,8 @@ export class VerifactuService {
    * without its fiscal record.
    */
   async recordPaidOrder(tx: Tx, orderId: string) {
+    // Hard off: no order lookup, no record, no number consumed.
+    if (this.disabled()) return null;
     const order = await tx.order.findUniqueOrThrow({
       where: { id: orderId },
       include: {
@@ -489,6 +512,7 @@ export class VerifactuService {
     refundId: string,
     amount: Prisma.Decimal | number,
   ) {
+    if (this.disabled()) return null;
     const order = await tx.order.findUniqueOrThrow({
       where: { id: orderId },
       include: {
@@ -725,6 +749,9 @@ export class VerifactuService {
   // ---- submission to AEAT ----
   @Cron(CronExpression.EVERY_MINUTE)
   async tick() {
+    // The scheduler still fires; returning here keeps the process from touching
+    // the table at all when the feature is off.
+    if (this.disabled()) return;
     try {
       await this.submitAll();
     } catch (e) {
@@ -735,6 +762,7 @@ export class VerifactuService {
   }
 
   async submitAll(): Promise<number> {
+    if (this.disabled()) return 0;
     if (this.sending) return 0;
     this.sending = true;
     try {
@@ -765,6 +793,10 @@ export class VerifactuService {
   }
 
   async sendNow(restaurantId: string, branchId: string) {
+    if (this.disabled())
+      throw new BadRequestException(
+        'VERI*FACTU is switched off in this deployment (VERIFACTU_ENABLED is not "true").',
+      );
     const branch = await this.branchOrThrow(restaurantId, branchId);
     const nif = (branch.taxId ?? '').trim().toUpperCase();
     await this.prisma.verifactuRecord.updateMany({

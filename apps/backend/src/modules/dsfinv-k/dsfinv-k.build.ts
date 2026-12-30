@@ -130,7 +130,67 @@ export interface ExportReceipt {
   tse?: ExportTse;
   /** Reason a receipt was abandoned (AVBelegabbruch only). */
   abortReason?: string;
+  /**
+   * A Tagesabschluss (documentType DAILY_CLOSING). It IS a signed document, so
+   * it keeps its Bonkopf and its TSE transaction, but the day it closes is
+   * already represented by cashpointclosing.csv and by the day's own sale
+   * receipts. Its net till movement must therefore not enter any turnover or
+   * payment total, or the day is counted twice against itself.
+   */
+  isClosing?: boolean;
   reference?: ExportReference;
+}
+
+/**
+ * State, in the dataset's own header, what the export left out.
+ *
+ * The ZIP carries exactly the tables index.xml declares; adding a 21st file for
+ * a note would make the dataset disagree with its own index and be rejected by
+ * an importer. The DTD fixes DataSupplier to `(Name, Location, Comment)` —
+ * exactly one Comment — so the note is appended to that one Comment and the
+ * provenance line already in the asset is kept.
+ *
+ * PENDING/SIGNING receipts are dropped on purpose (an unsigned row is not a
+ * document), but a silent gap in a fiscal export is what an auditor reads as an
+ * omission. This makes the gap explicit and countable in the file they receive,
+ * not only in the application log.
+ */
+export function withDatasetComment(xml: string, note: string): string {
+  if (!note.trim()) return xml;
+  const esc = (v: string) =>
+    v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const m = /<Comment>([^<]*)<\/Comment>/;
+  const found = m.exec(xml);
+  const appended = `${esc(note.trim())}`;
+  if (!found) {
+    // No Comment at all: the DTD requires one, so add it after Location. The
+    // asset writes it self-closing (`<Location />`), so matching only
+    // `</Location>` would silently do nothing — the note would be dropped
+    // exactly when it matters. Handle both forms.
+    const emptyLoc = /<Location\s*\/>/;
+    if (emptyLoc.test(xml)) {
+      return xml.replace(
+        emptyLoc,
+        `<Location />\n    <Comment>${appended}</Comment>`,
+      );
+    }
+    const pairedLoc = /<Location>[\s\S]*?<\/Location>/;
+    if (pairedLoc.test(xml)) {
+      return xml.replace(
+        pairedLoc,
+        (m) => `${m}\n    <Comment>${appended}</Comment>`,
+      );
+    }
+    // Last resort: still inside DataSupplier, before its closing tag.
+    return xml.replace(
+      '</DataSupplier>',
+      `  <Comment>${appended}</Comment>\n  </DataSupplier>`,
+    );
+  }
+  const merged = found[1].trim()
+    ? `${esc(found[1].trim())}; ${appended}`
+    : appended;
+  return xml.replace(found[0], `<Comment>${merged}</Comment>`);
 }
 
 export interface ExportClosing {
@@ -152,21 +212,29 @@ export interface ExportRegister {
   swBrand?: string | null;
   swVersion?: string | null;
   baseCurrency: string;
-  tse?: {
-    /**
-     * TSE_ID — a NUMERIC identifier, as index.xml declares it in both tse.csv
-     * and transactions_tse.csv. It is the system's own key for the TSE record,
-     * NOT the hardware serial (which is alphanumeric and goes to TSE_SERIAL).
-     * The auditor joins transactions_tse.TSE_ID against tse.TSE_ID, so the two
-     * must carry the same number.
-     */
-    id: number;
-    serial: string;
-    signatureAlgorithm?: string;
-    timeFormat?: string;
-    publicKey?: string;
-    certificate?: string;
-  } | null;
+  /**
+   * The TSE(s) this export declares, one entry per TSE that actually signed a
+   * receipt in the period.
+   *
+   * `serial` must be the serial the middleware returned on the receipts, not
+   * the fiskaltrust CashBox id: the CashBox id is a portal GUID, and tse.csv
+   * naming it left the real TSE undeclared while transactions carried a serial
+   * that appeared in no master row — the auditor's cross-check failed. `id` is
+   * the numeric TSE_ID that joins transactions_tse.csv to tse.csv.
+   */
+  tseList?: ExportTseMaster[];
+}
+
+/** One TSE master record (Stamm_TSE). */
+export interface ExportTseMaster {
+  /** TSE_ID — NUMERIC, joins transactions_tse.TSE_ID to tse.TSE_ID. */
+  id: number;
+  /** TSE_SERIAL — the serial the middleware reported, not a CashBox id. */
+  serial: string;
+  signatureAlgorithm?: string;
+  timeFormat?: string;
+  publicKey?: string;
+  certificate?: string;
 }
 
 export interface ExportCompany {
@@ -494,8 +562,12 @@ function writeAll(
       Z_NR: closing.zNr,
     };
 
+    // Turnover-bearing receipts only. An abandoned receipt booked nothing, and
+    // a Tagesabschluss is the day's own summary: its net till movement is
+    // already represented by cashpointclosing.csv and by the day's sale
+    // receipts, so counting it here would report the day twice against itself.
     const booked = closing.receipts.filter(
-      (r) => r.bonTyp !== 'AVBelegabbruch',
+      (r) => r.bonTyp !== 'AVBelegabbruch' && !r.isClosing,
     );
     const tenders = (r: ExportReceipt) =>
       r.payItems.filter((p) => !p.kind || p.kind === 'payment');
@@ -562,16 +634,16 @@ function writeAll(
     });
 
     // ── Stamm_TSE ────────────────────────────────────────────────────────────
-    if (register.tse) {
+    for (const tse of register.tseList ?? []) {
       w.write('tse.csv', {
         ...key,
-        TSE_ID: register.tse.id,
-        TSE_SERIAL: register.tse.serial,
-        TSE_SIG_ALGO: register.tse.signatureAlgorithm ?? 'ecdsa-plain-SHA256',
-        TSE_ZEITFORMAT: register.tse.timeFormat ?? 'unixTime',
+        TSE_ID: tse.id,
+        TSE_SERIAL: tse.serial,
+        TSE_SIG_ALGO: tse.signatureAlgorithm ?? 'ecdsa-plain-SHA256',
+        TSE_ZEITFORMAT: tse.timeFormat ?? 'unixTime',
         TSE_PD_ENCODING: 'UTF-8',
-        TSE_PUBLIC_KEY: register.tse.publicKey ?? EMPTY,
-        TSE_ZERTIFIKAT_I: register.tse.certificate ?? EMPTY,
+        TSE_PUBLIC_KEY: tse.publicKey ?? EMPTY,
+        TSE_ZERTIFIKAT_I: tse.certificate ?? EMPTY,
         TSE_ZERTIFIKAT_II: EMPTY,
       });
     }
@@ -718,18 +790,27 @@ function writeAll(
         BEDIENER_NAME: r.operatorName ?? EMPTY,
         // Nothing was booked on an abandoned receipt, so its turnover is 0.
         // The amount that actually changed hands is kept in the note: the
-        // auditor must see it, but it must not enter any VAT total.
-        UMS_BRUTTO: aborted ? 0 : r.totalGross,
+        // auditor must see it, but it must not enter any VAT total. A
+        // Tagesabschluss is the same case from the other side: it IS signed,
+        // but what it states is the day's total, which its own sale receipts
+        // already carry — so its Bonkopf turnover is 0 and the note names the
+        // net till movement for the auditor.
+        UMS_BRUTTO: aborted || r.isClosing ? 0 : r.totalGross,
         BON_NOTIZ: aborted
           ? `Belegabbruch: ${r.abortReason ?? 'ohne Signatur'} (erhoben: ${r.totalGross.toFixed(2)} EUR)`
-          : EMPTY,
+          : r.isClosing
+            ? `Tagesabschluss (Netto-Kassenbewegung: ${r.totalGross.toFixed(2)} EUR, im Abschluss ausgewiesen)`
+            : EMPTY,
       });
 
       // The tenders of this receipt. Tip and change are excluded for the same
-      // reason as in payment.csv: they are not payments of the bill.
-      for (const p of r.payItems.filter(
-        (x) => !x.kind || x.kind === 'payment',
-      )) {
+      // reason as in payment.csv: they are not payments of the bill. The
+      // closing's "payment" is the net till movement, which payment.csv and
+      // cash_per_currency.csv already state per day — repeating it here would
+      // make the per-receipt tenders disagree with the day's total.
+      for (const p of r.isClosing
+        ? []
+        : r.payItems.filter((x) => !x.kind || x.kind === 'payment')) {
         w.write('datapayment.csv', {
           ...bonKey,
           ZAHLART_TYP: p.paymentType,
@@ -790,9 +871,12 @@ function writeAll(
       if (r.tse) {
         w.write('transactions_tse.csv', {
           ...bonKey,
-          // Must equal tse.csv's TSE_ID for the same TSE, or the auditor's join
-          // finds no master record for the transaction.
-          TSE_ID: register.tse?.id ?? 1,
+          // The TSE_ID of THIS transaction's TSE, looked up by the serial the
+          // middleware put on the receipt. A fixed 1 was only ever right while
+          // exactly one TSE was assumed; with the master list it would join two
+          // different TSEs to one master row.
+          TSE_ID:
+            register.tseList?.find((t) => t.serial === r.tse?.serial)?.id ?? 1,
           TSE_TANR: Number(r.tse.transactionNumber) || 0,
           TSE_TA_START: formatLocalDateTime(r.tse.start, tz),
           TSE_TA_ENDE: formatLocalDateTime(r.tse.end, tz),

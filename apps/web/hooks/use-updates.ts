@@ -8,6 +8,8 @@ export interface VersionInfo {
   latestVersion: string | null;
   updateAvailable: boolean;
   building?: boolean;
+  /** The image check could not answer — neither available nor up to date. */
+  imageUnverified?: boolean;
   releaseUrl: string | null;
   checkedAt: string;
 }

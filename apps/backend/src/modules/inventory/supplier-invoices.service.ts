@@ -88,8 +88,12 @@ export class SupplierInvoicesService {
   // Read-modify-write inside the transaction, never a DB `increment` — same
   // Decimal-balance discipline this project uses everywhere else (see
   // [[project_tellerklar_restaurant_pos]] / [[project_nodedr_pos]] float-drift
-  // lesson), so two concurrent payments against the same invoice can't
-  // silently lose one of them.
+  // lesson). The row lock below is what makes that true: without it two
+  // concurrent payments both read the same balance, both pass the
+  // remaining-balance check, and the second write silently overwrites the
+  // first — the invoice also ends up past its total. Read-modify-write only
+  // loses nothing when the read is under FOR UPDATE (purchase-returns.service
+  // takes the same lock before touching creditedAmount).
   async recordPayment(
     branchId: string,
     invoiceId: string,
@@ -97,6 +101,10 @@ export class SupplierInvoicesService {
     dto: SupplierPaymentDto,
   ) {
     return this.prisma.$transaction(async (tx) => {
+      // Lock before reading the balance, and keep the row lock for the whole
+      // read-check-write. A second payment waits here instead of reading a
+      // stale amountPaid.
+      await tx.$queryRaw`SELECT id FROM supplier_invoices WHERE id = ${invoiceId} FOR UPDATE`;
       const invoice = await tx.supplierInvoice.findFirst({
         where: { id: invoiceId, branchId },
       });

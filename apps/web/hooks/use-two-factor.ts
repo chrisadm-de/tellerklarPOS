@@ -14,11 +14,15 @@ export function useTwoFactorActions() {
   const qc = useQueryClient();
   const done = () => qc.invalidateQueries({ queryKey: ["2fa"] });
   return {
+    // Setup and enable re-authenticate with the password: a stolen session
+    // alone must not be able to bind the attacker's authenticator.
     setup: useMutation({
-      mutationFn: () => api.post<{ secret: string; otpauthUrl: string }>("/auth/2fa/setup"),
+      mutationFn: (password: string) =>
+        api.post<{ secret: string; otpauthUrl: string }>("/auth/2fa/setup", { password }),
     }),
     enable: useMutation({
-      mutationFn: (code: string) => api.post<{ recoveryCodes: string[] }>("/auth/2fa/enable", { code }),
+      mutationFn: (v: { password: string; code: string }) =>
+        api.post<{ recoveryCodes: string[] }>("/auth/2fa/enable", v),
       onSuccess: done,
     }),
     disable: useMutation({

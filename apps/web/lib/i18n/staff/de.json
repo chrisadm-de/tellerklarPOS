@@ -3040,6 +3040,8 @@
   "Update": "Aktualisieren",
   "Update and restart the application?": "Anwendung aktualisieren und neu starten?",
   "Update available": "Update verfügbar",
+  "Could not check images": "Bilder konnten nicht geprüft werden",
+  "{latestVersion} is newer, but the image registry could not be reached to confirm it is published. Check again in a few minutes.": "{latestVersion} ist neuer, aber die Image-Registry war nicht erreichbar, um zu bestätigen, dass die Version veröffentlicht ist. Prüfe es in ein paar Minuten erneut.",
   "Update failed: {value}. The old version is still running.": "Update fehlgeschlagen: {value}. Die alte Version läuft weiter.",
   "Update finished. Reload when you are ready.": "Update abgeschlossen. Lade neu, wenn du bereit bist.",
   "Update now": "Jetzt aktualisieren",
@@ -3859,5 +3861,9 @@
   "Enter the CashBox ID from the fiskaltrust.Portal.": "Trage die CashBox-ID aus dem fiskaltrust.Portal ein.",
   "Enter the CashBox access token from the fiskaltrust.Portal.": "Trage das CashBox-Zugriffstoken aus dem fiskaltrust.Portal ein.",
   "Highest cash payment": "Höchste Barzahlung",
-  "A checkout handing over more cash than this is refused and partly paid by card instead. 0 means no limit. All cash lines of one checkout add up.": "Eine Kasse, die mehr Bargeld als diesen Betrag nimmt, wird abgelehnt und stattdessen teilweise mit Karte gezahlt. 0 bedeutet kein Limit. Alle Barzeilen eines Checkouts werden zusammengezählt."
+  "A checkout handing over more cash than this is refused and partly paid by card instead. 0 means no limit. All cash lines of one checkout add up.": "Eine Kasse, die mehr Bargeld als diesen Betrag nimmt, wird abgelehnt und stattdessen teilweise mit Karte gezahlt. 0 bedeutet kein Limit. Alle Barzeilen eines Checkouts werden zusammengezählt.",
+  "Use the AI Assistant": "KI-Assistent verwenden",
+  "Continue": "Weiter",
+  "Confirm your password to start setting up two-factor authentication.": "Bestätige dein Passwort, um die Einrichtung der Zwei-Faktor-Authentifizierung zu starten.",
+  "You do not have permission to print table cards.": "Du hast keine Berechtigung, Tischkarten zu drucken."
 }

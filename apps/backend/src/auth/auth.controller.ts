@@ -16,6 +16,7 @@ import {
   registerSchema,
   twoFactorCodeSchema,
   twoFactorDisableSchema,
+  twoFactorSetupSchema,
   type SessionUser,
 } from '@tellerklar-restaurant/types';
 import { Throttle } from '@nestjs/throttler';
@@ -131,10 +132,17 @@ export class AuthController {
     return this.twoFactor.status(user.id);
   }
 
+  // Setup and enable re-authenticate with the password: a session cookie alone
+  // must not be enough to bind a new authenticator to the account.
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @UseGuards(JwtAuthGuard)
   @Post('2fa/setup')
-  twoFactorSetup(@CurrentUser() user: SessionUser) {
-    return this.twoFactor.setup(user.id);
+  @UsePipes(new ZodValidationPipe(twoFactorSetupSchema))
+  twoFactorSetup(
+    @CurrentUser() user: SessionUser,
+    @Body() body: { password: string },
+  ) {
+    return this.twoFactor.setup(user.id, body.password);
   }
 
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
@@ -143,9 +151,9 @@ export class AuthController {
   @UsePipes(new ZodValidationPipe(twoFactorCodeSchema))
   twoFactorEnable(
     @CurrentUser() user: SessionUser,
-    @Body() body: { code: string },
+    @Body() body: { password: string; code: string },
   ) {
-    return this.twoFactor.enable(user.id, body.code);
+    return this.twoFactor.enable(user.id, body.password, body.code);
   }
 
   @Throttle({ default: { limit: 10, ttl: 60_000 } })

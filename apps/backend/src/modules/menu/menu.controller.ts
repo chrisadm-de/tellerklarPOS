@@ -16,11 +16,17 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiTags } from '@nestjs/swagger';
 import {
   menuCategorySchema,
+  menuCategoryUpdateSchema,
   menuItemSchema,
   menuItemPauseSchema,
-  type MenuItemPauseDto,
+  menuItemUpdateSchema,
   modifierGroupSchema,
+  modifierGroupUpdateSchema,
   setComboComponentsSchema,
+  type MenuCategoryUpdateDto,
+  type MenuItemPauseDto,
+  type MenuItemUpdateDto,
+  type ModifierGroupUpdateDto,
   type SessionUser,
 } from '@tellerklar-restaurant/types';
 import { Auth } from '../../common/decorators/auth.decorator';
@@ -75,14 +81,15 @@ export class MenuController {
 
   @Auth('menu.manage')
   @Patch('categories/:id')
+  @UsePipes(new ZodValidationPipe(menuCategoryUpdateSchema))
   async updateCategory(
     @CurrentUser() user: SessionUser,
     @Query('branchId') branchId: string,
     @Param('id') id: string,
-    @Body() body: unknown,
+    @Body() body: MenuCategoryUpdateDto,
   ) {
     await this.branchAccess.assertAccess(user.restaurantId, branchId);
-    return this.menuService.updateCategory(branchId, id, body as never);
+    return this.menuService.updateCategory(branchId, id, body);
   }
 
   @Auth('menu.manage')
@@ -192,14 +199,15 @@ export class MenuController {
 
   @Auth('menu.manage')
   @Patch('items/:id')
+  @UsePipes(new ZodValidationPipe(menuItemUpdateSchema))
   async updateItem(
     @CurrentUser() user: SessionUser,
     @Query('branchId') branchId: string,
     @Param('id') id: string,
-    @Body() body: unknown,
+    @Body() body: MenuItemUpdateDto,
   ) {
     await this.branchAccess.assertAccess(user.restaurantId, branchId);
-    return this.menuService.updateItem(branchId, id, user.id, body as never);
+    return this.menuService.updateItem(branchId, id, user.id, body);
   }
 
   @Auth('menu.manage')
@@ -254,14 +262,15 @@ export class MenuController {
 
   @Auth('menu.manage')
   @Patch('modifier-groups/:id')
+  @UsePipes(new ZodValidationPipe(modifierGroupUpdateSchema))
   async updateModifierGroup(
     @CurrentUser() user: SessionUser,
     @Query('branchId') branchId: string,
     @Param('id') id: string,
-    @Body() body: unknown,
+    @Body() body: ModifierGroupUpdateDto,
   ) {
     await this.branchAccess.assertAccess(user.restaurantId, branchId);
-    return this.menuService.updateModifierGroup(branchId, id, body as never);
+    return this.menuService.updateModifierGroup(branchId, id, body);
   }
 
   @Auth('menu.manage')
