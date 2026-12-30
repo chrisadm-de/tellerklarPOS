@@ -269,10 +269,15 @@ run('Attendance (e2e)', () => {
   });
 
   it('another restaurant cannot see or correct it', async () => {
+    // 403, not 404: the route access-checks the branch before the service looks
+    // the record up (C10), so a foreign branch is refused at the door rather than
+    // reported as a missing record. Same outcome for the caller — the correction
+    // is refused — and it matches the 403 this test expects two lines below for
+    // the list route, which has always checked the branch the same way.
     await other
       .patch(`${A}/${recId}${q}`)
       .send({ note: 'hijack', reason: 'nope' })
-      .expect(404);
+      .expect(403);
     const otherBranch = (await other.get('/api/v1/branches').expect(200))
       .body[0].id;
     expect(
