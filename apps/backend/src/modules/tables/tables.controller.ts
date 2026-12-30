@@ -72,10 +72,16 @@ export class TablesController {
     @Query('edit') forEditing?: string,
   ) {
     await this.branchAccess.assertAccess(user.restaurantId, branchId);
+    const mayManageTables = permissionSatisfied(
+      user.permissions,
+      'tables.manage',
+    );
     return this.tablesService.listFloors(
       branchId,
-      forEditing === '1' &&
-        permissionSatisfied(user.permissions, 'tables.manage'),
+      forEditing === '1' && mayManageTables,
+      // The guest-ordering qrToken is a credential, not layout data: only a
+      // caller who may print or regenerate the codes needs it on every table.
+      mayManageTables,
     );
   }
 

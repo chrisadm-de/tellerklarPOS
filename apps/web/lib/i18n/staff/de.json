@@ -3862,5 +3862,6 @@
   "A checkout handing over more cash than this is refused and partly paid by card instead. 0 means no limit. All cash lines of one checkout add up.": "Eine Kasse, die mehr Bargeld als diesen Betrag nimmt, wird abgelehnt und stattdessen teilweise mit Karte gezahlt. 0 bedeutet kein Limit. Alle Barzeilen eines Checkouts werden zusammengezählt.",
   "Use the AI Assistant": "KI-Assistent verwenden",
   "Continue": "Weiter",
-  "Confirm your password to start setting up two-factor authentication.": "Bestätige dein Passwort, um die Einrichtung der Zwei-Faktor-Authentifizierung zu starten."
+  "Confirm your password to start setting up two-factor authentication.": "Bestätige dein Passwort, um die Einrichtung der Zwei-Faktor-Authentifizierung zu starten.",
+  "You do not have permission to print table cards.": "Du hast keine Berechtigung, Tischkarten zu drucken."
 }
