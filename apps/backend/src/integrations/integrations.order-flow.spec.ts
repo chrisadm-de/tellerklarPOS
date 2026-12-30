@@ -310,12 +310,22 @@ describe('Integration API order flow', () => {
     const placed = await service.createOrder(KEY, BRANCH, body());
     customers[0].loyaltyPoints = 900;
     customers[0].allergies = 'peanuts';
-    const got = await service.getOrder(KEY, BRANCH, placed.id, true);
+    const got: any = await service.getOrder(KEY, BRANCH, placed.id, true);
+    // Assert on the shape, not on substrings of the serialised JSON. A timestamp
+    // ending in .900Z contains "900" and made this test fail at random on master
+    // (CI 2026-12-30), which says nothing about whether a loyalty balance leaked.
+    // The keys are what is guarded, so the keys are what is checked.
     const json = JSON.stringify(got);
-    expect(json).not.toContain('peanuts');
-    expect(json).not.toContain('900');
-    expect(json).not.toContain('staff-1');
+    expect(got.customer).toEqual({
+      name: expect.any(String),
+      phone: expect.any(String),
+      email: expect.any(String),
+    });
+    expect(got.customer).not.toHaveProperty('loyaltyPoints');
+    expect(got.customer).not.toHaveProperty('allergies');
     expect(got).not.toHaveProperty('createdById');
+    expect(json).not.toContain('peanuts');
+    expect(json).not.toContain('staff-1');
   });
 
   it('denies a key scoped to another location', async () => {
