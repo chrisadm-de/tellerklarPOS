@@ -118,10 +118,14 @@ export class DsfinvKService {
           'the serial the register is registered under at the TSE — create one in Settings → fiskaltrust first.',
       );
     }
+    // The register legacy rows are attributed to. Resolved once, and used both
+    // to pick the export register and to decide whether this export may claim
+    // the unattributed rows (see the query below).
+    const defaultRegister =
+      branch.cashRegisters.find((r) => r.isDefault) ?? branch.cashRegisters[0];
     const register = registerId
       ? branch.cashRegisters.find((r) => r.id === registerId)
-      : (branch.cashRegisters.find((r) => r.isDefault) ??
-        branch.cashRegisters[0]);
+      : defaultRegister;
     if (!register) {
       throw new NotFoundException('Cash register not found in this branch');
     }
@@ -212,9 +216,15 @@ export class DsfinvKService {
           cbReceiptMoment: range,
           // A receipt belongs to the register that signed it. Rows written
           // before cash registers existed carry no id; they are attributed to
-          // the default register so a migration does not silently lose them,
-          // and the count is reported.
-          OR: [{ cashRegisterId: register.id }, { cashRegisterId: null }],
+          // the branch's DEFAULT register only, so a migration does not
+          // silently lose them. They must not follow every register: reading
+          // them per register exported the same receipts and turnover under
+          // each Z_KASSE_ID, double-reporting the branch's fiscal volume.
+          ...(register.id === defaultRegister.id
+            ? {
+                OR: [{ cashRegisterId: register.id }, { cashRegisterId: null }],
+              }
+            : { cashRegisterId: register.id }),
         },
         orderBy: [{ cbReceiptMoment: 'asc' }, { id: 'asc' }],
       });
