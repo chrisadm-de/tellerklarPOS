@@ -1,6 +1,6 @@
 # OWASP bug hunt — 27 December 2026
 
-<!-- qms: id=QMS-22 version=1.1 stand=2026-12-30 autor=OpenClaw freigabe=offen naechste-pruefung=2027-06-27 -->
+<!-- qms: id=QMS-22 version=1.2 stand=2026-12-30 autor=OpenClaw freigabe=offen naechste-pruefung=2027-06-27 -->
 
 **Reviewed commit:** `cd3b63f8` (`master`). **Scope:** `apps/backend/src` (~87k lines) and
 `apps/web/{app,components,lib,hooks}` (~56k lines). **Method:** 12 parallel read-only
@@ -70,9 +70,9 @@ per-collector read budget; the areas each collector actually opened are listed u
 
 ### Fix status (same day, 27 December 2026)
 
-V1-V7 are fixed on this branch with regression tests that fail on the unfixed code.
+V1-V9 are fixed on this branch with regression tests that fail on the unfixed code.
 Everything below is proven locally, not on a deployed instance. V6 and V7 were fixed
-after the first PR round, in the same branch.
+after the first PR round; V8 and V9 after the second, all in the same branch.
 
 | # | Fix | Regression test | Red proof |
 |---|---|---|---|
@@ -83,6 +83,8 @@ after the first PR round, in the same branch.
 | V5 | `/v1/ai/chat` validates its body (client `system` messages refused, image mime list and size cap, 20-message cap), is throttled to 30/min, and `execute-action` to 20/min; both require the new `ai.use` permission. | `src/ai/ai-chat.schema.spec.ts` (11 tests) + `lib/route-access.test.ts` | yes |
 | V6 | `recordPayment` locks the supplier invoice row (`FOR UPDATE`) before reading the balance, so two concurrent payments cannot both pass the remaining-balance check and overwrite each other. | `src/modules/inventory/supplier-payments-locking.spec.ts` (3 tests) | yes — the ordering test fails without the lock |
 | V7 | `2fa/setup` and `2fa/enable` re-authenticate with the password, matching `2fa/disable`; a session cookie alone can no longer bind an authenticator. | `src/auth/two-factor.service.spec.ts` (4 new tests) | yes — both "without a valid password" tests fail when the checks are removed |
+| V8 | `getById` projects the gift card and masks the code to its last four characters; the balance stays, the redeemable code does not. | `src/modules/customers/customer-giftcard-masking.spec.ts` (5 tests) | yes — the projection and mask tests fail when reverted |
+| V9 | `listFloors` returns `qrToken` only to a caller with `tables.manage`, `null` otherwise, on a copied row; `/tables/cards` requires `tables.manage` and says so. | `src/modules/tables/table-qr-token-exposure.spec.ts` (4 tests) | yes — both exposure tests fail without the strip |
 
 **A defect found by the fix, not by the hunt:** the first version of the V1 guard still
 let a peer push blank an existing account's password. `sync_clean_row` strips
@@ -92,7 +94,7 @@ and locking that account out. The same applied to every scrubbed token column. T
 fixture for V1's own spec hit it; the guard now excludes scrubbed columns from the update
 set, and the spec pins it separately (red-proven on its own).
 
-**Measured:** backend unit 1137 passed / 13 skipped (opt-in e2e), the pre-existing
+**Measured:** backend unit 1146 passed / 13 skipped (opt-in e2e), the pre-existing
 `sync-offline` e2e 12/12, the new e2e 11/11, `tsc` clean in backend and web, `eslint`
 clean on every touched file. Full migration chain applies to an empty database.
 
