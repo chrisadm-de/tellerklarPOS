@@ -70,8 +70,9 @@ per-collector read budget; the areas each collector actually opened are listed u
 
 ### Fix status (same day, 27 December 2026)
 
-V1, V2, V3, V4 and V5 are fixed on this branch with regression tests that fail on the
-unfixed code. Everything below is proven locally, not on a deployed instance.
+V1-V7 are fixed on this branch with regression tests that fail on the unfixed code.
+Everything below is proven locally, not on a deployed instance. V6 and V7 were fixed
+after the first PR round, in the same branch.
 
 | # | Fix | Regression test | Red proof |
 |---|---|---|---|
@@ -79,7 +80,9 @@ unfixed code. Everything below is proven locally, not on a deployed instance.
 | V2 | `sync_changes` carries a `tenant` stamped at capture (with a fallback to the row's last known tenant, so a cascade delete does not read as "global"); `pull()` filters on it. | same spec (2 tests) | yes |
 | V3 | `assertTenant` also checks the row already stored at the pushed primary key, not only the incoming row. | same spec (1 test) | yes |
 | V4 | Three menu PATCH routes get strict partial Zod schemas, and the service writes an explicit field allowlist instead of spreading the body. | `src/modules/menu/menu-update-schema.spec.ts` (10 tests) + `test/menu-patch-authority.e2e-spec.ts` (3 tests, incl. a positive control) | yes at unit and HTTP level |
-| V5 | `/v1/ai/chat` validates its body (client `system` messages refused, image mime list and size cap, 20-message cap), is throttled to 30/min, and `execute-action` to 20/min. | `src/ai/ai-chat.schema.spec.ts` (11 tests) | yes |
+| V5 | `/v1/ai/chat` validates its body (client `system` messages refused, image mime list and size cap, 20-message cap), is throttled to 30/min, and `execute-action` to 20/min; both require the new `ai.use` permission. | `src/ai/ai-chat.schema.spec.ts` (11 tests) + `lib/route-access.test.ts` | yes |
+| V6 | `recordPayment` locks the supplier invoice row (`FOR UPDATE`) before reading the balance, so two concurrent payments cannot both pass the remaining-balance check and overwrite each other. | `src/modules/inventory/supplier-payments-locking.spec.ts` (3 tests) | yes — the ordering test fails without the lock |
+| V7 | `2fa/setup` and `2fa/enable` re-authenticate with the password, matching `2fa/disable`; a session cookie alone can no longer bind an authenticator. | `src/auth/two-factor.service.spec.ts` (4 new tests) | yes — both "without a valid password" tests fail when the checks are removed |
 
 **A defect found by the fix, not by the hunt:** the first version of the V1 guard still
 let a peer push blank an existing account's password. `sync_clean_row` strips
@@ -89,7 +92,7 @@ and locking that account out. The same applied to every scrubbed token column. T
 fixture for V1's own spec hit it; the guard now excludes scrubbed columns from the update
 set, and the spec pins it separately (red-proven on its own).
 
-**Measured:** backend unit 1128 passed / 13 skipped (opt-in e2e), the pre-existing
+**Measured:** backend unit 1137 passed / 13 skipped (opt-in e2e), the pre-existing
 `sync-offline` e2e 12/12, the new e2e 11/11, `tsc` clean in backend and web, `eslint`
 clean on every touched file. Full migration chain applies to an empty database.
 
