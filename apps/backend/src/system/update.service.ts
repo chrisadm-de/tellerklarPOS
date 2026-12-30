@@ -72,7 +72,12 @@ export class UpdateService {
     let imageStatus: 'published' | 'building' | 'unknown' = 'published';
     if (latestVersion && hasUpdater && currentIsPinned) {
       const exists = await this.imageTagExists(latestVersion);
-      imageStatus = exists === true ? 'published' : exists === false ? 'building' : 'unknown';
+      imageStatus =
+        exists === true
+          ? 'published'
+          : exists === false
+            ? 'building'
+            : 'unknown';
     }
 
     const newer =

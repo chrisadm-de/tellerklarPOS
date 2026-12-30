@@ -252,7 +252,9 @@ export class BackupService {
           );
         });
     if (addresses.length === 0)
-      throw new BadRequestException('The S3 endpoint host could not be resolved.');
+      throw new BadRequestException(
+        'The S3 endpoint host could not be resolved.',
+      );
     if (addresses.some((a) => isPrivateAddress(a.address))) {
       throw new BadRequestException(
         'That S3 endpoint points to a private or internal address. ' +

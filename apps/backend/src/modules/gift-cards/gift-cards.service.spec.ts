@@ -19,7 +19,9 @@ function setup(existingOutstanding = 0) {
     giftCard: {
       // Outstanding balance already on the branch, so the C11 ceiling can be
       // exercised: tests raise it before issuing.
-      aggregate: jest.fn(async () => ({ _sum: { balance: outstanding.value } })),
+      aggregate: jest.fn(async () => ({
+        _sum: { balance: outstanding.value },
+      })),
       create: jest.fn(async ({ data }: any) => {
         const row = { id: 'gc1', ...data };
         created.push(row);
