@@ -6,6 +6,14 @@ import type {
 } from '@tellerklar-restaurant/types';
 import { PrismaService } from '../../prisma/prisma.service';
 
+/**
+ * Last four characters only. Enough for staff to tell two cards of the same
+ * customer apart, useless for redeeming one.
+ */
+export function maskGiftCardCode(code: string) {
+  return code.length <= 4 ? '••••' : `••••${code.slice(-4)}`;
+}
+
 @Injectable()
 export class CustomersService {
   constructor(private readonly prisma: PrismaService) {}
@@ -43,12 +51,34 @@ export class CustomersService {
             billedAt: true,
           },
         },
-        giftCards: true,
+        // Never the redeemable value. `code` is what a gift card is spent
+        // with, so an endpoint whose job is customer PII must not hand it out:
+        // every `customers.manage` holder could otherwise harvest card numbers
+        // from customer records. The balance is what this page shows, and the
+        // code is still reachable through /v1/gift-cards by the same
+        // permission, so nothing is lost by masking it here.
+        giftCards: {
+          select: {
+            id: true,
+            code: true,
+            initialValue: true,
+            balance: true,
+            isActive: true,
+            createdAt: true,
+          },
+          orderBy: { createdAt: 'desc' },
+        },
         addresses: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] },
       },
     });
     if (!customer) throw new NotFoundException('Customer not found');
-    return customer;
+    return {
+      ...customer,
+      giftCards: customer.giftCards.map((card) => ({
+        ...card,
+        code: maskGiftCardCode(card.code),
+      })),
+    };
   }
 
   // An empty PIN code means "none", stored as null.
