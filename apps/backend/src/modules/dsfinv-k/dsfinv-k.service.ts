@@ -23,10 +23,12 @@ import {
   type ExportClosing,
   type ExportContext,
   type ExportReceipt,
+  type ExportTseMaster,
 } from './dsfinv-k.build';
 import { mapReceipt, type OrderRow } from './dsfinv-k.map';
 import { DSFINV_FILES } from './dsfinv-k.schema';
 import { renderFileChunks } from './dsfinv-k.build';
+import { formatLocalDate } from './dsfinv-k.format';
 
 /** A closing with everything the export needs, already resolved. */
 export interface ClosingPayload {
@@ -52,6 +54,12 @@ export interface ExportPlan {
   closings: ExportClosing[];
   /** Receipts skipped because they were never signed, by reason. */
   skipped: { pending: number; legacyWithoutRegister: number };
+  /**
+   * Human-readable note for the dataset header: what was left out and why.
+   * Empty when the export is complete. The ZIP's tables are fixed by index.xml,
+   * so a skip is stated here rather than in a file of its own.
+   */
+  datasetNote: string;
 }
 
 @Injectable()
@@ -150,7 +158,10 @@ export class DsfinvKService {
       );
     }
 
-    const tse = await this.tseMasterData(branchId);
+    // Collected while the receipts are read: the TSE rows are built from the
+    // serials that actually signed, so tse.csv and transactions_tse.csv join
+    // on the same device. See tseMasterList().
+    const signedSerials = new Set<string>();
 
     const context: ExportContext = {
       register: {
@@ -161,7 +172,9 @@ export class DsfinvKService {
         swBrand: register.swBrand,
         swVersion: register.swVersion,
         baseCurrency: register.baseCurrency,
-        tse,
+        // Filled after the receipts are read: the declared TSEs are derived
+        // from the serials that actually signed (see tseMasterList).
+        tseList: [],
       },
       company: {
         name: branch.restaurant.legalName ?? branch.restaurant.name,
@@ -260,7 +273,7 @@ export class DsfinvKService {
 
       // The original receipt of a refund may live in an earlier closing, so it
       // is resolved from the whole branch history, not from this day.
-      const refundOriginals = await this.refundOriginals(rows, branchId);
+      const refundOriginals = await this.refundOriginals(rows, branchId, tz);
 
       const receipts: ExportReceipt[] = [];
       for (const row of rows) {
@@ -278,6 +291,9 @@ export class DsfinvKService {
         // predates this column, so it is built here rather than read.
         if (mapped.tse) {
           mapped.tse.processData = buildProcessData(mapped);
+          // Remember the device that signed, so tse.csv declares exactly the
+          // TSEs its own transactions_tse rows point at.
+          signedSerials.add(mapped.tse.serial);
         }
         receipts.push(mapped);
       }
@@ -302,6 +318,25 @@ export class DsfinvKService {
       );
     }
 
+    // A fiscal export that silently omits rows reads as an omission. State the
+    // gap in the dataset header, where the auditor will actually see it.
+    const noteParts: string[] = [];
+    if (skippedPending > 0) {
+      noteParts.push(
+        `${skippedPending} Beleg(e) ohne TSE-Signatur (PENDING/SIGNING) nicht enthalten`,
+      );
+    }
+    if (skippedLegacy > 0) {
+      noteParts.push(
+        `${skippedLegacy} Beleg(e) ohne Kassen-Zuordnung dem Standard-Register ${register.serial} zugeordnet`,
+      );
+    }
+
+    // C4: one Stamm_TSE row per device that signed in this period. Declaring
+    // the fiskaltrust CashBox id here instead left every transaction pointing at
+    // a master row naming a different device.
+    context.register.tseList = this.tseMasterList(signedSerials);
+
     return {
       context,
       closings: payloads,
@@ -309,6 +344,7 @@ export class DsfinvKService {
         pending: skippedPending,
         legacyWithoutRegister: skippedLegacy,
       },
+      datasetNote: noteParts.join('; '),
     };
   }
 
@@ -511,26 +547,34 @@ export class DsfinvKService {
     }));
   }
 
-  /** TSE master data from the branch's fiscal settings, when configured. */
-  private async tseMasterData(branchId: string) {
-    const settings = await this.prisma.fiskaltrustDeSettings.findUnique({
-      where: { branchId },
-      select: { cashboxId: true },
-    });
-    // The CashBox id is the only TSE identity we hold; the public key and
-    // certificate live at fiskaltrust and are not part of our data. Leaving
-    // them empty is honest — tse.csv declares them, the export does not invent
-    // them.
-    if (!settings?.cashboxId) return null;
-    return {
-      // TSE_ID is a NUMERIC column in index.xml. We hold exactly one TSE per
-      // branch, so the constant 1 is stable and joins transactions_tse.csv to
-      // tse.csv. The alphanumeric identity goes to TSE_SERIAL.
-      id: 1,
-      serial: settings.cashboxId,
+  /**
+   * The TSE master rows this export declares: one per serial the middleware
+   * actually signed with in the period.
+   *
+   * The serial has to come from the receipts, not from the fiskaltrust CashBox
+   * id. The CashBox id is a portal GUID, not a TSE serial, so declaring it in
+   * tse.csv left every transactions_tse row pointing at a master record that
+   * named a different device — the auditor's TSE_ID join resolved, the serial
+   * did not match, and the receipt could not be traced to a certified TSE.
+   *
+   * `sandbox` is excluded for the same reason the mapper excludes it: it is a
+   * placeholder, not a device. A period in which nothing was signed yields an
+   * empty list, which is honest — and consistent, because the mapper emits no
+   * TSE transaction in that case either.
+   */
+  private tseMasterList(serials: Iterable<string>): ExportTseMaster[] {
+    const unique = [...new Set(serials)]
+      .filter((s) => s && s !== 'sandbox')
+      .sort();
+    // TSE_ID is NUMERIC in index.xml; the ordinal is stable for a given period
+    // because the list is sorted, and it is only ever used to join the two
+    // tables of this one export.
+    return unique.map((serial, i) => ({
+      id: i + 1,
+      serial,
       signatureAlgorithm: 'ecdsa-plain-SHA256',
       timeFormat: 'unixTime',
-    };
+    }));
   }
 
   /**
@@ -571,6 +615,7 @@ export class DsfinvKService {
       originalReceiptId: string | null;
     }>,
     branchId: string,
+    tz: string,
   ): Promise<
     Map<string, { bonId: string; moment: Date; zKasseId: string; zNr: number }>
   > {
@@ -597,8 +642,16 @@ export class DsfinvKService {
       if (row.documentType !== 'REFUND' || !row.originalReceiptId) continue;
       const orig = byId.get(row.originalReceiptId);
       if (!orig) continue;
-      const day = orig.cbReceiptMoment.toISOString().slice(0, 10);
+      // The business date of the original, in the BRANCH's timezone.
+      // `toISOString()` is UTC: a sale at 00:30 local (22:30 UTC the day
+      // before) resolved to the previous day, counted one closing too low, and
+      // pointed the reference row at the wrong Z_NR — the correction then
+      // claimed to reverse a receipt from a different Tagesabschluss.
+      const day = formatLocalDate(orig.cbReceiptMoment, tz);
       // Z_NR of the closing the original fell into: same derived rule as above.
+      // `businessDate` is a @db.Date column, so it is stored and compared at
+      // UTC midnight for the *calendar* day — the local date string is the one
+      // that matches it.
       const earlier = await this.prisma.cashClosing.count({
         where: {
           branchId,

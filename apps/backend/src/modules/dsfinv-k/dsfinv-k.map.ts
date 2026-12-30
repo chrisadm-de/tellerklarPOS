@@ -304,6 +304,7 @@ export function mapReceipt(
     chargeItems,
     payItems,
     abortReason: row.abortReason ?? undefined,
+    isClosing: row.documentType === 'DAILY_CLOSING',
     reference,
   };
 

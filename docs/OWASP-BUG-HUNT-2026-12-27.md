@@ -1,6 +1,6 @@
 # OWASP bug hunt — 27 December 2026
 
-<!-- qms: id=QMS-22 version=1.4 stand=2026-12-30 autor=OpenClaw freigabe=offen naechste-pruefung=2027-06-27 -->
+<!-- qms: id=QMS-22 version=1.5 stand=2026-12-30 autor=OpenClaw freigabe=offen naechste-pruefung=2027-06-27 -->
 
 **Reviewed commit:** `cd3b63f8` (`master`). **Scope:** `apps/backend/src` (~87k lines) and
 `apps/web/{app,components,lib,hooks}` (~56k lines). **Method:** 12 parallel read-only
@@ -88,6 +88,10 @@ in the same branch.
 | V9 | `listFloors` returns `qrToken` only to a caller with `tables.manage`, `null` otherwise, on a copied row; `/tables/cards` requires `tables.manage` and says so. | `src/modules/tables/table-qr-token-exposure.spec.ts` (4 tests) | yes — both exposure tests fail without the strip |
 | V10 | `stats()` requires the caller's `restaurantId` and bounds every counter to that restaurant's branches; a `branchId` narrows it, it is never the only bound. | `src/modules/fiskaltrust-de/fiskaltrust-de-stats-tenancy.spec.ts` (3 tests) | yes — all three fail with `where = {}` restored |
 | V11 | Legacy NULL-register receipts are exported only under the branch's default register; any other register gets a plain `cashRegisterId` filter, so no row is counted twice. | `src/modules/dsfinv-k/dsfinv-k-legacy-register.spec.ts` (4 tests) | yes — both exposure tests fail with the unconditional OR restored |
+| C1 | A skipped receipt is stated in the dataset header: the note is appended to the one `Comment` DataSupplier allows, so the gap is in the file the auditor receives, not only in the log. | `src/modules/dsfinv-k/dsfinv-k-export-integrity.spec.ts` (4 tests) | yes — 3 of 4 fail when the helper is made a no-op |
+| C2 | The refund reference derives `Z_NR` from the original's **local** business date (`formatLocalDate`), not from `toISOString()`, so a late-evening sale no longer resolves to the previous day's closing. | same spec (2 tests) | yes — the late-evening test fails with `toISOString()` restored |
+| C3 | The Tagesabschluss keeps its Bonkopf and TSE transaction but books zero turnover and no tender rows, so the day is no longer counted twice against its own sale receipts. | same spec (5 tests) | yes — 4 of 5 fail without `isClosing` |
+| C4 | `tse.csv` declares one row per serial that actually signed; `transactions_tse.csv` looks its `TSE_ID` up by that serial instead of a fixed `1`, so the auditor's join resolves to the device that signed. | same spec (3 tests) | yes — the id-for-own-device test fails with a fixed `TSE_ID: 1` |
 
 **A defect found by the fix, not by the hunt:** the first version of the V1 guard still
 let a peer push blank an existing account's password. `sync_clean_row` strips
@@ -96,6 +100,37 @@ let a peer push blank an existing account's password. `sync_clean_row` strips
 and locking that account out. The same applied to every scrubbed token column. The
 fixture for V1's own spec hit it; the guard now excludes scrubbed columns from the update
 set, and the spec pins it separately (red-proven on its own).
+
+### DSFinV-K export integrity (C1-C4)
+
+All four sat on the one export path an auditor actually opens, and all four were about the
+same thing: the export disagreed with itself or hid what it did.
+
+C1 — a `PENDING`/`SIGNING` receipt is dropped on purpose (an unsigned row is not a
+document), but the count lived only in the application log. The ZIP's table set is fixed by
+`index.xml`, so a note cannot get a file of its own without making the dataset disagree with
+its own index; the GDPdU header allows exactly one `Comment` in `DataSupplier`, so the note
+is appended there. A silent gap reads as an omission.
+
+C2 — the refund's reference row derived the original's closing number from
+`cbReceiptMoment.toISOString()`, which is UTC. A sale at 00:30 Berlin time is 22:30 UTC the
+day before, so it resolved to the previous business day, counted one closing too low, and
+pointed the correction at the wrong `Z_NR`. It now uses the branch-local date, the same
+`formatLocalDate` the rest of the export uses.
+
+C3 — a Tagesabschluss is a signed document, so it belongs in the export; but its total is
+the day's net till movement, which the day's own sale receipts already carry. Exported as an
+ordinary `Beleg` it added that movement a second time to `payment.csv`,
+`cash_per_currency.csv` and the closing totals. It now keeps its Bonkopf and its TSE
+transaction (the signature is a fact) with `UMS_BRUTTO = 0` and no tender rows, and the note
+names the net movement.
+
+C4 — `tse.csv` was built from `FiskaltrustDeSettings.cashboxId`, a fiskaltrust portal GUID,
+while `transactions_tse.csv` carried the serial the middleware returned on the receipt. The
+join on `TSE_ID` resolved, but the master row named a different device, so a receipt could
+not be traced to a certified TSE. The master list is now derived from the serials that
+actually signed, and each transaction looks up its own device's id. `sandbox` is excluded in
+both places for the same reason.
 
 ### VERI*FACTU switched off (C5, C6)
 
@@ -114,7 +149,7 @@ This is a deliberate, documented decision, not a repair. Re-enabling is a single
 returns both defects to their open state, which is why the register entry K-04 was
 rewritten to say so.
 
-**Measured:** backend unit 1160 passed / 13 skipped (opt-in e2e), the pre-existing
+**Measured:** backend unit 1174 passed / 13 skipped (opt-in e2e), the pre-existing
 `sync-offline` e2e 12/12, the new e2e 11/11, `tsc` clean in backend and web, `eslint`
 clean on every touched file. Full migration chain applies to an empty database.
 
