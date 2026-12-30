@@ -186,7 +186,9 @@ export class FiskaltrustDeController {
   ) {
     if (branchId)
       await this.branchAccess.assertAccess(user.restaurantId, branchId);
-    return this.service.stats(branchId);
+    // The restaurant always goes through: without a branchId the counters are
+    // an aggregate over this restaurant's branches, never over the install.
+    return this.service.stats(user.restaurantId, branchId);
   }
 
   @Auth('reports.access')

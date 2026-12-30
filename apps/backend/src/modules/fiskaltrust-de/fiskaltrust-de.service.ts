@@ -1353,8 +1353,29 @@ export class FiskaltrustDeService {
     });
   }
 
-  async stats(branchId?: string) {
-    const where = branchId ? { branchId } : {};
+  /**
+   * Receipt counters for one branch, or for every branch of ONE restaurant.
+   *
+   * `restaurantId` is not optional on purpose: the previous signature counted
+   * `ftReceipt` with `where = {}` when no branch was given, which is every
+   * tenant on a shared install — a restaurant could read another's fiscal
+   * volume. The caller still passes its own restaurant, so the aggregate
+   * across branches keeps working without crossing a tenant boundary.
+   */
+  async stats(restaurantId: string, branchId?: string) {
+    // A branchId arrives already access-checked by the controller; the
+    // restaurant filter below is what bounds the no-branch case, so it is
+    // applied either way rather than trusted from the branch alone.
+    const branchIds = branchId
+      ? [branchId]
+      : (
+          await this.prisma.branch.findMany({
+            where: { restaurantId },
+            select: { id: true },
+          })
+        ).map((b) => b.id);
+
+    const where = { branchId: { in: branchIds } };
     const [total, submitted, pending, failed] = await Promise.all([
       this.prisma.ftReceipt.count({ where }),
       this.prisma.ftReceipt.count({ where: { ...where, status: 'SUBMITTED' } }),
