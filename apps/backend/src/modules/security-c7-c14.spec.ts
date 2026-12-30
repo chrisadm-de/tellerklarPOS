@@ -178,7 +178,7 @@ describe('C10 an attendance correction is bound to its branch', () => {
   it('queries by branchId, not only by restaurantId', async () => {
     const prisma = attendance(true);
     const svc = new AttendanceService(
-      prisma,
+      prisma as never,
       {} as never,
       { record: jest.fn(async () => undefined) } as never,
     );
@@ -196,7 +196,7 @@ describe('C10 an attendance correction is bound to its branch', () => {
   it('a record outside the branch is not found, so nothing is written', async () => {
     const prisma = attendance(false);
     const svc = new AttendanceService(
-      prisma,
+      prisma as never,
       {} as never,
       { record: jest.fn(async () => undefined) } as never,
     );
