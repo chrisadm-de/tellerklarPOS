@@ -21,11 +21,13 @@ test("every document permits the walkthrough after client-side navigation to doc
 
 test("configured Socket.IO origins allow HTTP polling and websocket upgrades without leaking credentials or paths", () => {
   const policy = buildCsp({ nonce, socketUrl: "https://user:secret@socket.example:8443/private?token=secret" });
-  assert.match(policy, /connect-src 'self' ws: wss: https:\/\/socket.example:8443;/);
+  assert.match(policy, /connect-src 'self' https:\/\/socket.example:8443;/);
+  // C13: no wildcard socket scheme — it would allow a connection to any host.
+  assert.doesNotMatch(policy, /connect-src[^;]*\bwss?:\s/);
   assert.doesNotMatch(policy, /secret|private|token/);
   assert.match(buildCsp({ nonce, socketUrl: "ws://socket.example:4001" }), /http:\/\/socket.example:4001/);
   for (const socketUrl of ["/socket.io", "invalid; script-src *", "javascript:alert(1)", "data:text/html,x"]) {
-    assert.match(buildCsp({ nonce, socketUrl }), /connect-src 'self' ws: wss:;/);
+    assert.match(buildCsp({ nonce, socketUrl }), /connect-src 'self';/);
   }
 });
 

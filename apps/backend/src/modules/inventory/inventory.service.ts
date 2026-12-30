@@ -47,12 +47,56 @@ export class InventoryService {
     return this.prisma.ingredient.create({ data: { ...dto, branchId } });
   }
 
+  /**
+   * Does this item hold stock anywhere the base unit is baked in?
+   *
+   * Three places carry a number in the item's unit: the cached balance, the
+   * batches, and the movement ledger. A zero balance alone is not enough to
+   * decide — a fully consumed item can keep currentStock at 0 while a batch
+   * still holds remnants — so all three are asked. Any movement at all means
+   * the unit is already stamped on history.
+   */
+  private async holdsStock(branchId: string, id: string): Promise<boolean> {
+    const [balance, batch, movement] = await Promise.all([
+      this.prisma.ingredient.findFirst({
+        where: { id, branchId, currentStock: { not: 0 } },
+        select: { id: true },
+      }),
+      this.prisma.stockBatch.findFirst({
+        where: { branchId, ingredientId: id, quantityRemaining: { gt: 0 } },
+        select: { id: true },
+      }),
+      this.prisma.stockMovement.findFirst({
+        where: { branchId, ingredientId: id },
+        select: { id: true },
+      }),
+    ]);
+    return !!balance || !!batch || !!movement;
+  }
+
   async updateIngredient(
     branchId: string,
     id: string,
     dto: IngredientUpdateDto,
   ) {
-    await this.getIngredient(branchId, id);
+    const existing = await this.getIngredient(branchId, id);
+
+    // C7: the base unit labels every stored number — currentStock, every
+    // StockBatch.quantityRemaining and every StockMovement.quantity are all in
+    // it. Renaming the unit from KG to G therefore does not convert anything;
+    // it reinterprets 5 (meaning 5 kg) as 5 g, and the same 5 kg still sits in
+    // the batches. The ledger and the balance then describe different amounts,
+    // and no later read can tell which was meant. Refuse while anything is
+    // stored, rather than silently rescaling a stock figure.
+    if (dto.unit !== undefined && dto.unit !== existing.unit) {
+      if (await this.holdsStock(branchId, id)) {
+        throw new BadRequestException(
+          `This item still holds stock, so its base unit cannot change from ${existing.unit} to ${dto.unit}: ` +
+            `every stored quantity, batch and movement is counted in ${existing.unit}. ` +
+            'Book the stock out first, or create a new item in the other unit.',
+        );
+      }
+    }
     // Explicit allowlist, not `data: dto`. Prisma writes any scalar a caller
     // puts in the object, so a raw spread let a PATCH set currentStock or
     // costPerUnit directly (no StockMovement behind it) or move the row into

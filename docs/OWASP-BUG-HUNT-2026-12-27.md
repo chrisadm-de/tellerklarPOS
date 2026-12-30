@@ -1,6 +1,6 @@
 # OWASP bug hunt — 27 December 2026
 
-<!-- qms: id=QMS-22 version=1.5 stand=2026-12-30 autor=OpenClaw freigabe=offen naechste-pruefung=2027-06-27 -->
+<!-- qms: id=QMS-22 version=1.6 stand=2026-12-30 autor=OpenClaw freigabe=offen naechste-pruefung=2027-06-27 -->
 
 **Reviewed commit:** `cd3b63f8` (`master`). **Scope:** `apps/backend/src` (~87k lines) and
 `apps/web/{app,components,lib,hooks}` (~56k lines). **Method:** 12 parallel read-only
@@ -92,6 +92,15 @@ in the same branch.
 | C2 | The refund reference derives `Z_NR` from the original's **local** business date (`formatLocalDate`), not from `toISOString()`, so a late-evening sale no longer resolves to the previous day's closing. | same spec (2 tests) | yes — the late-evening test fails with `toISOString()` restored |
 | C3 | The Tagesabschluss keeps its Bonkopf and TSE transaction but books zero turnover and no tender rows, so the day is no longer counted twice against its own sale receipts. | same spec (5 tests) | yes — 4 of 5 fail without `isClosing` |
 | C4 | `tse.csv` declares one row per serial that actually signed; `transactions_tse.csv` looks its `TSE_ID` up by that serial instead of a fixed `1`, so the auditor's join resolves to the device that signed. | same spec (3 tests) | yes — the id-for-own-device test fails with a fixed `TSE_ID: 1` |
+| C7 | A base-unit change is refused while the item holds stock (non-zero balance, an open batch, or any movement), so quantities are never reinterpreted in place. | `src/modules/security-c7-c14.spec.ts` (4 tests) | yes — the held-stock test fails without the guard |
+| C8 | `/rewards` requires `orders:read_customer` in addition to `orders:write`, the same gate `getOrder` puts on the same class of data. | `test/referrals.e2e-spec.ts` (scope added; 12 tests) | n/a — scope gate, the e2e key now carries it |
+| C9 | A pay change needs the actor to be responsible for every branch the person works in, since the profile is per person. | `security-c7-c14.spec.ts` (3 tests) | yes — the cross-branch test fails without the rule |
+| C10 | Attendance correction is scoped to `branchId` and access-checked, not only to the tenant. | `security-c7-c14.spec.ts` (2 tests) | yes — the branchId assertion fails when scoped by tenant |
+| C11 | Issuing a card refuses when the branch's total outstanding balance would pass `GIFT_CARD_MAX_OUTSTANDING` (25 000), so the sum — not just one card — is bounded. | `gift-cards.service.spec.ts` (3 new) | yes — both over-ceiling tests fail without the aggregate |
+| C12 | `customers`, `staff`, `hr`, `dues`, `invoices`, `acct`, `gift-cards` are no longer written to localStorage. | `apps/web/lib/offline-cache.test.ts` (4 tests) | yes — the PII test fails with an empty skip list |
+| C13 | `connect-src` no longer allows `ws:`/`wss:` to any host; only 'self' plus an explicitly configured gateway origin. | `apps/web/lib/csp.test.ts` | yes — the socket-origin test fails with the wildcard restored |
+| C14 | The operator-supplied S3 endpoint is resolved and refused when it points at a private/internal address, unless `BACKUP_ALLOW_PRIVATE=true`. Checked at the one funnel every caller passes, and before the settings probe writes. | `security-c7-c14.spec.ts` (4 tests) | yes — 3 of 4 fail when the guard returns early |
+| C15 | The GHCR manifest check now has three states: published / building / unknown. Unknown no longer reads as "exists" and no longer claims "up to date". | `update.service.ts` + UI badge | n/a — state machine; the old code collapsed null into "exists" |
 
 **A defect found by the fix, not by the hunt:** the first version of the V1 guard still
 let a peer push blank an existing account's password. `sync_clean_row` strips
@@ -132,6 +141,23 @@ not be traced to a certified TSE. The master list is now derived from the serial
 actually signed, and each transaction looks up its own device's id. `sandbox` is excluded in
 both places for the same reason.
 
+### C7-C15: two findings corrected while fixing them
+
+**C15's first half was wrong.** The finding said update artifacts are "neither signature-
+nor digest-verified". They are: `updater/server.js` fetches `digests.json` + its signature,
+verifies it against a public key baked into the image (`verifySignature`, `crypto.verify`)
+and pulls by digest, with `UPDATE_SIGNED_FROM` gating releases that predate the signed list.
+What was true is the second half — `imageTagExists` returns `null` for "cannot tell", and
+`!== false` turned that into "published". That is fixed with a third state, so an
+unreachable registry reads as "could not check", not as "ready to install".
+
+**C9's premise was partly wrong.** Permissions are per restaurant, not per branch —
+`BranchAccessService` says so explicitly, and `UserBranch` is not consulted for access. So a
+single-branch manager could not act outside their branch to begin with. What was real: the
+pay profile is keyed by `userId`, so for someone who works in two branches the profile set
+from either payroll applies to both. The fix requires the actor to be in every branch the
+person works in before the shared profile is written.
+
 ### VERI*FACTU switched off (C5, C6)
 
 C5 and C6 are defects in the Spanish VERI*FACTU path. This deployment is German, and
@@ -149,7 +175,7 @@ This is a deliberate, documented decision, not a repair. Re-enabling is a single
 returns both defects to their open state, which is why the register entry K-04 was
 rewritten to say so.
 
-**Measured:** backend unit 1174 passed / 13 skipped (opt-in e2e), the pre-existing
+**Measured:** backend unit 1190 passed / 13 skipped (opt-in e2e), web 153 passed, the pre-existing
 `sync-offline` e2e 12/12, the new e2e 11/11, `tsc` clean in backend and web, `eslint`
 clean on every touched file. Full migration chain applies to an empty database.
 

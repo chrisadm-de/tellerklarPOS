@@ -168,6 +168,10 @@ export default function UpdatesPage() {
                 </Badge>
               ) : data.building ? (
                 <Badge variant="outline">{t("New release building")}</Badge>
+              ) : data.imageUnverified ? (
+                // C15: the release list was reached but GHCR could not be
+                // asked, so this page cannot say whether the image exists.
+                <Badge variant="outline">{t("Could not check images")}</Badge>
               ) : (
                 <Badge variant="outline">{t("Up to date")}</Badge>
               )}
@@ -181,6 +185,10 @@ export default function UpdatesPage() {
 
             {data.building && (
               <p className="text-sm text-muted-foreground">{t("{latestVersion} is published but its images are still being built. Check again in a few minutes.", { latestVersion: (data.latestVersion) ?? "" })}</p>
+            )}
+
+            {data.imageUnverified && (
+              <p className="text-sm text-muted-foreground">{t("{latestVersion} is newer, but the image registry could not be reached to confirm it is published. Check again in a few minutes.", { latestVersion: (data.latestVersion) ?? "" })}</p>
             )}
 
             {data.releaseUrl && (

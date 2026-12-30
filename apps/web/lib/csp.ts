@@ -23,9 +23,14 @@ export function buildCsp({ nonce, development = false, socketUrl = "" }: {
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
     "worker-src 'self'",
-    // Preserve the existing ws/wss compatibility allowance during observation.
-    // Tightening it requires testing configured gateways and local print bridges.
-    `connect-src 'self' ws: wss:${pollingOrigin}`,
+    // C13: `ws:`/`wss:` here allowed a socket to ANY host, which defeats the
+    // point of connect-src on a page that holds an authenticated session. The
+    // realtime client connects to this same origin (lib/ws-url.ts: /socket.io is
+    // proxied by Next), so 'self' covers it; a separately configured gateway is
+    // added from its own URL below, as an exact origin. A LAN print bridge is
+    // reached over plain fetch to its own host, which an install that uses one
+    // names in NEXT_PUBLIC_WS_URL (scheme+host+port) rather than by wildcard.
+    `connect-src 'self'${pollingOrigin}`,
     // Next links preserve the original document's CSP during navigation to
     // /docs, so its existing walkthrough origin must be permitted at entry too.
     "frame-src 'self' https://www.youtube.com",

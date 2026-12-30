@@ -104,7 +104,15 @@ run('Referral rewards (e2e)', () => {
       .post('/api/v1/integration-api-keys')
       .send({
         name: `ref-${tag}`,
-        scopes: ['orders:write', 'orders:read', 'menu:read', 'locations:read'],
+        // orders:read_customer: /rewards returns a customer's balance and
+        // personal referral code, so it is gated like any other PII read (C8).
+        scopes: [
+          'orders:write',
+          'orders:read',
+          'menu:read',
+          'locations:read',
+          'orders:read_customer',
+        ],
       })
       .expect(201);
     token = key.body.token;

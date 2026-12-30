@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import {
+  GIFT_CARD_MAX_OUTSTANDING,
   GIFT_CARD_MAX_VALUE,
   type IssueGiftCardDto,
 } from '@tellerklar-restaurant/types';
@@ -48,6 +49,23 @@ export class GiftCardsService {
     if (!(value > 0) || value > GIFT_CARD_MAX_VALUE) {
       throw new BadRequestException(
         `A gift card's value must be between 0.01 and ${GIFT_CARD_MAX_VALUE}`,
+      );
+    }
+
+    // C11: the per-card ceiling does not bound the branch's exposure. Sum what
+    // is still spendable before adding more. Read-then-write, so two issues in
+    // the same instant can overshoot by one card — the alternative is an
+    // advisory lock on every issue, which is more machinery than the risk
+    // warrants; the overshoot is bounded by GIFT_CARD_MAX_VALUE, not unbounded.
+    const open = await this.prisma.giftCard.aggregate({
+      where: { branchId, isActive: true },
+      _sum: { balance: true },
+    });
+    const outstanding = round2(Number(open._sum.balance ?? 0) + value);
+    if (outstanding > GIFT_CARD_MAX_OUTSTANDING) {
+      throw new BadRequestException(
+        `This branch already has ${round2(Number(open._sum.balance ?? 0)).toFixed(2)} of gift-card balance outstanding; ` +
+          `the ceiling is ${GIFT_CARD_MAX_OUTSTANDING.toFixed(2)}. Retire old cards before issuing more.`,
       );
     }
 

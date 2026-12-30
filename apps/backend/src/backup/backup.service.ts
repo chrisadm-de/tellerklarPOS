@@ -29,6 +29,9 @@ import {
   type SetBackupScheduleDto,
 } from '@tellerklar-restaurant/types';
 import { Prisma, type Backup, type BackupScheduleState } from '@prisma/client';
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
+import { isPrivateAddress } from '../modules/webhooks/net-guard';
 import {
   nextCalendarOccurrence,
   nextIntervalOccurrence,
@@ -178,6 +181,8 @@ export class BackupService {
   ): Promise<EffectiveConfig | null> {
     const storage = await this.getStorageConfig(client);
     if (!storage) return null;
+    // Refuse an internal target before any credential is used (C14).
+    await this.assertEndpointAllowed(storage.endpoint);
     const state =
       knownState === undefined
         ? await client.backupScheduleState.findUnique({
@@ -210,6 +215,50 @@ export class BackupService {
       );
     }
     return config;
+  }
+
+  /**
+   * C14: the S3 endpoint is operator-supplied and is used for Put/Get/Delete
+   * with the stored credentials. Without a check it is an SSRF primitive: point
+   * it at 169.254.169.254 (cloud metadata) or an internal service and the server
+   * will happily upload to — or overwrite in — that service with a request it
+   * signed itself. `sync-url.ts` and `net-guard.ts` already refuse private targets
+   * for exactly this reason; backup was the one place that did not.
+   *
+   * A self-hosted MinIO on the LAN is a legitimate target, so this refuses by
+   * default and takes one explicit opt-in (`BACKUP_ALLOW_PRIVATE=true`) rather
+   * than hard-blocking an on-prem backup — the same shape as WEBHOOKS_ALLOW_PRIVATE.
+   *
+   * Resolved here, at the single choke point every caller passes (getConfig), so
+   * an endpoint saved through the API and one coming from the environment are
+   * both covered.
+   */
+  private async assertEndpointAllowed(endpoint: string): Promise<void> {
+    if ((process.env.BACKUP_ALLOW_PRIVATE ?? '').trim() === 'true') return;
+    let url: URL;
+    try {
+      url = new URL(endpoint);
+    } catch {
+      throw new BadRequestException('The S3 endpoint is not a valid URL.');
+    }
+    if (url.protocol !== 'https:' && url.protocol !== 'http:')
+      throw new BadRequestException('The S3 endpoint must be an http(s) URL.');
+    const host = url.hostname.replace(/^\[|\]$/g, '');
+    const addresses = isIP(host)
+      ? [{ address: host }]
+      : await lookup(host, { all: true }).catch(() => {
+          throw new BadRequestException(
+            'The S3 endpoint host could not be resolved.',
+          );
+        });
+    if (addresses.length === 0)
+      throw new BadRequestException('The S3 endpoint host could not be resolved.');
+    if (addresses.some((a) => isPrivateAddress(a.address))) {
+      throw new BadRequestException(
+        'That S3 endpoint points to a private or internal address. ' +
+          'For a backup server on your own network, set BACKUP_ALLOW_PRIVATE=true and restart the backend.',
+      );
+    }
   }
 
   private s3Client(config: StorageConfig): S3Client {
@@ -301,6 +350,8 @@ export class BackupService {
       source: 'database',
     };
 
+    // Refuse an internal target before the probe writes anything (C14).
+    await this.assertEndpointAllowed(candidate.endpoint);
     const s3 = this.s3Client(candidate);
     const probeKey = `connectivity-check/${Date.now()}.txt`;
     try {

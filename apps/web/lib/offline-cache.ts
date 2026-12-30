@@ -17,12 +17,28 @@ interface Entry {
 
 // Not kept: anything that is a live feed or one-off, and the very large lists.
 // "auth" is never kept: a saved copy must not make a signed-out phone look signed in.
-const SKIP = new Set(["auth", "kds", "realtime", "reports", "print", "audit"]);
+//
+// C12: the customer database, staff and payroll-related lists used to be kept
+// here. This store is plain localStorage — readable by any script on the origin
+// (XSS) and by the next person to pick up a shared shop tablet — and survives up
+// to seven days. None of these screens is needed to keep selling while the
+// connection is down, so they are skipped rather than stored: losing a cached
+// customer list costs a reload, leaking it costs the customer database.
+const PII = ["customers", "staff", "hr", "dues", "invoices", "acct", "gift-cards"];
+const SKIP = new Set([
+  "auth",
+  "kds",
+  "realtime",
+  "reports",
+  "print",
+  "audit",
+  ...PII,
+]);
 // The kitchen board is the exception: tickets and stations are kept so the
 // kitchen can still read what is cooking when the connection drops.
 const KDS_KEEP = new Set(["tickets", "stations"]);
 
-function skipped(key: readonly unknown[]) {
+export function isSkippedFromCache(key: readonly unknown[]) {
   const head = String(key[0]);
   if (head === "kds") return !KDS_KEEP.has(String(key[1]));
   return SKIP.has(head);
@@ -61,7 +77,7 @@ export function persistOfflineCache(qc: QueryClient) {
       let size = 0;
       for (const q of qc.getQueryCache().getAll()) {
         if (q.state.status !== "success" || q.state.data === undefined) continue;
-        if (skipped(q.queryKey)) continue;
+        if (isSkippedFromCache(q.queryKey)) continue;
         const e: Entry = { k: q.queryKey as unknown[], d: q.state.data, t: q.state.dataUpdatedAt };
         const s = JSON.stringify(e).length;
         if (s > 400_000 || size + s > MAX_BYTES) continue;

@@ -114,14 +114,24 @@ export class AttendanceController {
 
   // Manager correction (forgotten clock-out, wrong time). Needs a reason, is
   // audited with before/after, and is refused inside a finalized payroll run.
+  // The branch is required and access-checked: attendance.manage is granted per
+  // branch, so a correction must say which branch it is made in (C10).
   @Auth('attendance.manage')
   @Patch(':id')
-  correct(
+  async correct(
     @CurrentUser() user: SessionUser,
+    @Query('branchId') branchId: string,
     @Param('id') id: string,
     @Body(new ZodValidationPipe(correctionSchema))
     body: z.infer<typeof correctionSchema>,
   ) {
-    return this.attendance.correct(user.restaurantId, user.id, id, body);
+    await this.branchAccess.assertAccess(user.restaurantId, branchId);
+    return this.attendance.correct(
+      user.restaurantId,
+      branchId,
+      user.id,
+      id,
+      body,
+    );
   }
 }

@@ -3040,6 +3040,8 @@
   "Update": "Actualizar",
   "Update and restart the application?": "¿Actualizar y reiniciar la aplicación?",
   "Update available": "Actualización disponible",
+  "Could not check images": "No se pudieron comprobar las imágenes",
+  "{latestVersion} is newer, but the image registry could not be reached to confirm it is published. Check again in a few minutes.": "{latestVersion} es más reciente, pero no se pudo contactar con el registro de imágenes para confirmar que está publicado. Vuelve a comprobarlo en unos minutos.",
   "Update failed: {value}. The old version is still running.": "Error al actualizar: {value}. La versión anterior sigue en funcionamiento.",
   "Update finished. Reload when you are ready.": "Actualización completada. Recarga cuando quieras.",
   "Update now": "Actualizar ahora",

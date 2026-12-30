@@ -3043,6 +3043,8 @@
   "Update": "Mettre à jour",
   "Update and restart the application?": "Mettre à jour et redémarrer l’application ?",
   "Update available": "Mise à jour disponible",
+  "Could not check images": "Impossible de vérifier les images",
+  "{latestVersion} is newer, but the image registry could not be reached to confirm it is published. Check again in a few minutes.": "{latestVersion} est plus récente, mais le registre d'images est injoignable pour confirmer sa publication. Réessayez dans quelques minutes.",
   "Update failed: {value}. The old version is still running.": "Échec de la mise à jour : {value}. La version précédente fonctionne toujours.",
   "Update finished. Reload when you are ready.": "Mise à jour terminée. Rechargez la page quand vous êtes prêt.",
   "Update now": "Mettre à jour maintenant",

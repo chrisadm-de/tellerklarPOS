@@ -12,6 +12,10 @@ export interface VersionInfo {
   updateAvailable: boolean;
   // A newer release exists on GitHub but CI hasn't published its image yet.
   building: boolean;
+  // The GHCR manifest check could not answer (network, rate limit, outage).
+  // Distinct from building: nothing is known about the image, so neither
+  // "update available" nor "up to date" is a claim this endpoint can make (C15).
+  imageUnverified?: boolean;
   releaseUrl: string | null;
   checkedAt: string;
 }
@@ -58,9 +62,17 @@ export class UpdateService {
     // x.y.z release tag.
     const currentIsPinned = /^\d+\.\d+\.\d+$/.test(currentVersion);
     const hasUpdater = !!process.env.UPDATER_URL;
-    let imagePublished = true;
+    // C15: three states, not two. `imageTagExists` returns null when it cannot
+    // tell (GHCR unreachable, rate-limited, 5xx). Treating that as "exists"
+    // claimed an update was ready to install when nothing had been confirmed;
+    // collapsing it into `building` would claim the opposite. Unknown is its own
+    // answer: the button is not offered, and the UI says it could not check —
+    // the updater would fail on a missing image anyway, so offering it is worse
+    // than waiting a minute.
+    let imageStatus: 'published' | 'building' | 'unknown' = 'published';
     if (latestVersion && hasUpdater && currentIsPinned) {
-      imagePublished = (await this.imageTagExists(latestVersion)) !== false;
+      const exists = await this.imageTagExists(latestVersion);
+      imageStatus = exists === true ? 'published' : exists === false ? 'building' : 'unknown';
     }
 
     const newer =
@@ -71,8 +83,9 @@ export class UpdateService {
     const info: VersionInfo = {
       currentVersion,
       latestVersion,
-      updateAvailable: newer && imagePublished,
-      building: newer && !imagePublished,
+      updateAvailable: newer && imageStatus === 'published',
+      building: newer && imageStatus === 'building',
+      imageUnverified: newer && imageStatus === 'unknown',
       releaseUrl: latestVersion
         ? `https://github.com/${GITHUB_REPO}/releases/tag/${latestVersion}`
         : null,
