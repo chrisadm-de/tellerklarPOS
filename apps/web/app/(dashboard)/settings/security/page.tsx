@@ -26,6 +26,10 @@ export default function SecurityPage() {
   const [password, setPassword] = useState("");
   const [disableCode, setDisableCode] = useState("");
   const [confirmingDisable, setConfirmingDisable] = useState(false);
+  // Enrolment re-authenticates with the password, so it is asked for once here
+  // and reused for the confirmation step.
+  const [setupPassword, setSetupPassword] = useState("");
+  const [confirmingSetup, setConfirmingSetup] = useState(false);
 
   return (
     <div className="flex flex-col gap-6">
@@ -116,16 +120,23 @@ export default function SecurityPage() {
             <p className="text-xs text-muted-foreground">
               {t("Can’t scan? Enter this key manually:")} <span className="select-all font-mono text-foreground">{pending.secret}</span>
             </p>
+            {!setupPassword && (
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="setup-pw-late">{t("Your password")}</Label>
+                <PasswordInput id="setup-pw-late" autoComplete="current-password" value={setupPassword} onChange={(e) => setSetupPassword(e.target.value)} />
+              </div>
+            )}
             <div className="flex gap-2">
               <Input className="w-40" inputMode="numeric" autoComplete="one-time-code" placeholder="123456" value={code} onChange={(e) => setCode(e.target.value)} />
               <Button
                 disabled={code.trim().length !== 6 || enable.isPending}
                 onClick={() =>
-                  enable.mutate(code.trim(), {
+                  enable.mutate({ password: setupPassword, code: code.trim() }, {
                     onSuccess: (r) => {
                       setRecoveryCodes(r.recoveryCodes);
                       setPending(null);
                       setCode("");
+                      setSetupPassword("");
                     },
                     onError: (e) => toast.error(errMsg(e, t("Something went wrong"))),
                   })
@@ -133,12 +144,39 @@ export default function SecurityPage() {
               >
                 {t("Turn on")}
               </Button>
-              <Button variant="outline" onClick={() => setPending(null)}>{t("Cancel")}</Button>
+              <Button variant="outline" onClick={() => { setPending(null); setSetupPassword(""); }}>{t("Cancel")}</Button>
+            </div>
+          </div>
+        ) : confirmingSetup ? (
+          <div className="flex flex-col gap-3">
+            <p className="text-sm text-muted-foreground">
+              {t("Confirm your password to start setting up two-factor authentication.")}
+            </p>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="setup-pw">{t("Your password")}</Label>
+              <PasswordInput id="setup-pw" autoComplete="current-password" value={setupPassword} onChange={(e) => setSetupPassword(e.target.value)} />
+            </div>
+            <div className="flex gap-2">
+              <Button
+                disabled={!setupPassword || setup.isPending}
+                onClick={() =>
+                  setup.mutate(setupPassword, {
+                    onSuccess: (r) => {
+                      setPending(r);
+                      setConfirmingSetup(false);
+                    },
+                    onError: (e) => toast.error(errMsg(e, t("Something went wrong"))),
+                  })
+                }
+              >
+                {t("Continue")}
+              </Button>
+              <Button variant="outline" onClick={() => { setConfirmingSetup(false); setSetupPassword(""); }}>{t("Cancel")}</Button>
             </div>
           </div>
         ) : (
           <div>
-            <Button disabled={setup.isPending} onClick={() => setup.mutate(undefined, { onSuccess: setPending, onError: (e) => toast.error(errMsg(e, t("Something went wrong"))) })}>
+            <Button disabled={setup.isPending} onClick={() => setConfirmingSetup(true)}>
               {t("Set up")}
             </Button>
           </div>

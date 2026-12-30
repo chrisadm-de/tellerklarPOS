@@ -3860,5 +3860,7 @@
   "Enter the CashBox access token from the fiskaltrust.Portal.": "Saisissez le jeton d’accès de la CashBox du fiskaltrust.Portal.",
   "Highest cash payment": "Paiement en espèces maximum",
   "A checkout handing over more cash than this is refused and partly paid by card instead. 0 means no limit. All cash lines of one checkout add up.": "Un paiement remettant plus d'espèces que ce montant est refusé et payé partiellement par carte à la place. 0 signifie aucune limite. Toutes les lignes en espèces d'un paiement s'additionnent.",
-  "Use the AI Assistant": "Utiliser l'assistant IA"
+  "Use the AI Assistant": "Utiliser l'assistant IA",
+  "Continue": "Continuer",
+  "Confirm your password to start setting up two-factor authentication.": "Confirmez votre mot de passe pour commencer la configuration de l'authentification à deux facteurs."
 }

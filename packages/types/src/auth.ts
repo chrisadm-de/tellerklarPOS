@@ -49,7 +49,17 @@ export const sessionUserSchema = z.object({
 });
 export type SessionUser = z.infer<typeof sessionUserSchema>;
 
-export const twoFactorCodeSchema = z.object({ code: z.string().trim().min(6).max(20) });
+// Re-authentication for enrolment, not just a session cookie: a stolen session
+// could otherwise enrol the attacker's own authenticator (persistence past
+// cookie expiry, then the victim is locked out) without knowing the password.
+// `disable` already asked for password + code; setup and enable now match it.
+export const twoFactorSetupSchema = z.object({
+  password: z.string().min(1),
+});
+export const twoFactorCodeSchema = z.object({
+  password: z.string().min(1),
+  code: z.string().trim().min(6).max(20),
+});
 export const twoFactorDisableSchema = z.object({
   password: z.string().min(1),
   code: z.string().trim().min(6).max(20),

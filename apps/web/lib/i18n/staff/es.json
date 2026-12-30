@@ -3860,5 +3860,7 @@
   "Enter the CashBox access token from the fiskaltrust.Portal.": "Introduce el token de acceso de la CashBox del fiskaltrust.Portal.",
   "Highest cash payment": "Pago máximo en efectivo",
   "A checkout handing over more cash than this is refused and partly paid by card instead. 0 means no limit. All cash lines of one checkout add up.": "Se rechaza un cobro que entregue más efectivo que este importe y se paga parcialmente con tarjeta en su lugar. 0 significa sin límite. Todas las líneas de efectivo de un cobro se suman.",
-  "Use the AI Assistant": "Usar el asistente de IA"
+  "Use the AI Assistant": "Usar el asistente de IA",
+  "Continue": "Continuar",
+  "Confirm your password to start setting up two-factor authentication.": "Confirma tu contraseña para empezar a configurar la autenticación de dos factores."
 }
