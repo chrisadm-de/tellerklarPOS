@@ -1,6 +1,6 @@
 # OWASP bug hunt — 27 December 2026
 
-<!-- qms: id=QMS-22 version=1.0 stand=2026-12-27 autor=OpenClaw freigabe=offen naechste-pruefung=2027-06-27 -->
+<!-- qms: id=QMS-22 version=1.1 stand=2026-12-30 autor=OpenClaw freigabe=offen naechste-pruefung=2027-06-27 -->
 
 **Reviewed commit:** `cd3b63f8` (`master`). **Scope:** `apps/backend/src` (~87k lines) and
 `apps/web/{app,components,lib,hooks}` (~56k lines). **Method:** 12 parallel read-only

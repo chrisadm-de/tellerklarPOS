@@ -24,9 +24,14 @@ overrides:
   js-yaml: ^4.3.2
   hono: ^4.13.16
   '@hono/node-server': ^2.1.6
-  node-forge: ^1.4.3
+  # GHSA-w9q8-q27m-pgqx (high, TLS client certificate bypass via session
+  # resumption) and the surrounding 1.4.x advisories, published after the
+  # 2026-12-17 dependency pass. One of them needs >=1.5.0, so ^1.6.0.
+  node-forge: ^1.6.0
   glob: ^14.0.2
-  minimatch: ^11.0.10
+  # GHSA-p9q2-3w37-w9wr (moderate, superlinear CPU DoS in mergeRows), patched
+  # in 11.0.25; the 11.x line is the only one in the tree (via archiver > glob).
+  minimatch: ^11.0.31
   fast-uri: ^3.1.9
   qs: ^6.16.1
   multer: ^2.5.0
@@ -61,3 +66,4 @@ allowBuilds:
 minimumReleaseAgeExclude:
   - brace-expansion@1.1.19 || 1.1.20 || 1.1.21 || 2.1.5 || 2.1.6 || 2.1.7 || 5.0.10 || 5.0.11 || 5.0.12
   - engine.io@6.6.10
+  - minimatch@11.0.31
