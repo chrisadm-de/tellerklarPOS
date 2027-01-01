@@ -35,7 +35,10 @@ function header(e: Entry): Buffer {
   return h;
 }
 
-function build(entries: Entry[]): Buffer {
+function build(
+  entries: Entry[],
+  terminator: 'pair' | 'single' | 'none' = 'pair',
+): Buffer {
   const blocks: Buffer[] = [];
   for (const e of entries) {
     blocks.push(header(e));
@@ -46,8 +49,17 @@ function build(entries: Entry[]): Buffer {
       if (pad) blocks.push(Buffer.alloc(pad));
     }
   }
-  blocks.push(Buffer.alloc(1024));
+  // tar ends an archive with TWO zero blocks. BusyBox warns on a single one
+  // ("A lone zero block") and keeps reading, so `single` is the shape C16 is
+  // about, and `none` is an archive that simply stops.
+  if (terminator === 'pair') blocks.push(Buffer.alloc(1024));
+  if (terminator === 'single') blocks.push(Buffer.alloc(512));
   return Buffer.concat(blocks);
+}
+
+/** Two gzip members back to back. `tar -xzf` gunzips them as one stream. */
+function concatMembers(members: Buffer[]): Buffer {
+  return Buffer.concat(members.map((m) => gzipSync(m)));
 }
 
 let dir: string;
@@ -126,6 +138,52 @@ describe('assertSafeUploadsArchive', () => {
     ]);
     await expect(assertSafeUploadsArchive(abs, 'uploads')).rejects.toThrow(
       /unsafe path/,
+    );
+  });
+
+  // C16: the scan used to stop at the FIRST zero block, while the extractor
+  // reads on through concatenated gzip members. BusyBox tar warns about the
+  // lone block and extracts the second member, so the archive below really
+  // does put a symlink pointing at /etc on disk unless it is refused.
+  it('refuses a second gzip member hidden behind a lone zero block', async () => {
+    const a = concatMembers([
+      build(
+        [
+          { name: 'uploads/', type: '5' },
+          { name: 'uploads/a.png', data: 'x' },
+        ],
+        'single',
+      ),
+      build([{ name: 'uploads/escape', type: '2', linkname: '/etc' }], 'pair'),
+    ]);
+    const f = path.join(dir, 'lone.tar.gz');
+    writeFileSync(f, a);
+    files.push(f);
+    await expect(assertSafeUploadsArchive(f, 'uploads')).rejects.toThrow(
+      /lone zero block/,
+    );
+  });
+
+  it('refuses a second member hidden behind a full end marker', async () => {
+    const a = concatMembers([
+      build([{ name: 'uploads/a.png', data: 'x' }], 'pair'),
+      build([{ name: 'uploads/escape', type: '2', linkname: '/etc' }], 'pair'),
+    ]);
+    const f = path.join(dir, 'trailing.tar.gz');
+    writeFileSync(f, a);
+    files.push(f);
+    await expect(assertSafeUploadsArchive(f, 'uploads')).rejects.toThrow(
+      /after its end marker/,
+    );
+  });
+
+  it('refuses an archive that ends without an end marker', async () => {
+    const a = gzipSync(build([{ name: 'uploads/a.png', data: 'x' }], 'none'));
+    const f = path.join(dir, 'noend.tar.gz');
+    writeFileSync(f, a);
+    files.push(f);
+    await expect(assertSafeUploadsArchive(f, 'uploads')).rejects.toThrow(
+      /without an end marker/,
     );
   });
 
