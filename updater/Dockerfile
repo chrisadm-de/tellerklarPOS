@@ -1,7 +1,7 @@
 # No dependencies: talks to the Docker Engine API over the mounted socket, and
 # verifies release signatures with node:crypto — no cosign binary in here, so the
 # sidecar that holds the Docker socket stays as small as it was.
-FROM node:22-alpine
+FROM node:26-alpine
 WORKDIR /app
 COPY server.js ./
 # Trust root for the release digests. Baked into the image on purpose: a key read
