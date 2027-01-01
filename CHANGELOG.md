@@ -1243,6 +1243,269 @@ rest is recorded with severity and reachability.
   e2e 11/11, `tsc --noEmit` clean for `apps/backend` and `apps/web`, `eslint` clean on
   every touched file, and the full migration chain applies to an empty database.
 
+### 2026-12-30
+
+Twenty commits: the V6-V11 half of the OWASP pass, the C1-C4 export corrections,
+the C7-C15 security round, and the dependency and test work they pulled in.
+Missing from this file until now — recorded on 2027-01-01 from the commits
+themselves rather than from memory.
+
+**V6: a supplier payment could be lost, and the invoice driven past its total**
+
+- `apps/backend/src/modules/inventory/supplier-invoices.service.ts` —
+  `recordPayment` did a read-modify-write on `amountPaid` with no row lock, while
+  the comment above it claimed concurrent payments could not be lost. Two
+  payments against the same invoice read the same balance, both passed the
+  remaining-balance check, and the second write overwrote the first. The row is
+  now locked before the balance is read, the shape `purchase-returns.service`
+  already used for `creditedAmount`.
+- `apps/backend/src/modules/inventory/supplier-payments-locking.spec.ts` —
+  red-proven: with the lock removed the ordering test fails, the other two pass.
+
+**V7: a stolen session could enrol the attacker's own second factor**
+
+- `apps/backend/src/auth/{auth.controller,two-factor.service}.ts` —
+  `2fa/setup` and `2fa/enable` accepted a session cookie alone, while
+  `2fa/disable` already required password *and* code. A stolen session could
+  therefore enrol another authenticator: access surviving cookie expiry, with
+  the real owner locked out of their own account. Both routes now re-authenticate
+  with the password through one `assertPassword` helper that `disable` reuses
+  instead of keeping its own inline compare — one rule, one place. `setup` is
+  throttled like the other 2FA writes, since it now costs a bcrypt round.
+- `packages/types/src/auth.ts`, `apps/web/hooks/use-two-factor.ts`,
+  `apps/web/app/(dashboard)/settings/security/page.tsx` — the password goes into
+  the setup and enable bodies; the UI asks once and reuses it for the confirm
+  step, so the flow stays one screen.
+- `apps/web/lib/i18n/staff/{de,es,fr,it,pt}.json` — both new strings translated.
+- `apps/backend/src/auth/two-factor.service.spec.ts` — red-proven: with the two
+  enrolment checks removed, exactly the two "without a valid password" tests
+  fail and the positive ones still pass. 9/9 in the spec.
+
+**V8: a customer record listed redeemable gift card codes**
+
+- `apps/backend/src/modules/customers/customers.service.ts` — `getById` included
+  `giftCards: true` with no projection, so `GET /v1/customers/:id` returned each
+  card's `code` and `balance` to every `customers.manage` holder — a permission
+  RESTAURANT_MANAGER and CASHIER both carry. The code is what a card is spent
+  with, so a customer record became a list of redeemable values. The query now
+  projects the card and the service masks the code to its last four characters.
+  The balance stays: the customer page renders it, and it is not redeemable on
+  its own. The full code remains reachable through `/v1/gift-cards` by the same
+  permission, so masking here loses nothing.
+- `apps/backend/src/modules/customers/customer-giftcard-masking.spec.ts` —
+  red-proven: reverting the projection and the mask fails both load-bearing
+  tests, the three controls pass.
+
+**V9: every viewer received every table's guest-ordering token**
+
+- `apps/backend/src/modules/tables/{tables.service,tables.controller}.ts` —
+  `listFloors` included full `Table` rows with no projection, and the model
+  carries the permanent `qrToken`. Every `tables.view` holder got it for every
+  table — WAITER and BARTENDER hold that permission, and the token is a
+  credential: whoever has it can order at that table from anywhere, with no
+  session and no staff. The token is now returned only to a caller with
+  `tables.manage`, `null` otherwise (which the client already renders as "no QR
+  code yet"). Rows are copied before the field is cleared, so a read-only call
+  cannot write through to rows another path uses.
+- `apps/web/app/(dashboard)/tables/cards/page.tsx` — that page prints the codes
+  from this list, so it now requires `tables.manage` and says so instead of
+  rendering an empty card per table. It had no gate and no nav entry.
+- `apps/web/lib/i18n/staff/{de,es,fr,it,pt}.json` — the new notice translated.
+- `apps/backend/src/modules/tables/table-qr-token-exposure.spec.ts` — red-proven:
+  both exposure tests fail without the strip, both controls pass.
+
+**V10: one restaurant could read another's fiscal volume**
+
+- `apps/backend/src/modules/fiskaltrust-de/{fiskaltrust-de.service,fiskaltrust-de.controller}.ts`
+  — `GET /v1/fiskaltrust-de/stats` without a `branchId` called `stats()` with
+  `where = {}`, counting `ftReceipt` across every tenant on a shared install.
+  `stats()` now takes the caller's `restaurantId` as a required argument: without
+  a branch it resolves that restaurant's branches and bounds every counter to
+  `branchId: { in: [...] }`; with a branch it keeps to that branch, still inside
+  the restaurant filter rather than trusting the branch alone. The UI always sent
+  `branchId`, so nothing visible changes — the unscoped path was reachable only
+  by calling the API directly.
+- `fiskaltrust-de-stats-tenancy.spec.ts` — red-proven: restoring `where = {}`
+  fails all three tests, including the one that pins the branch list as the bound.
+
+**V11: legacy receipts were exported under every register**
+
+- `apps/backend/src/modules/dsfinv-k/dsfinv-k.service.ts` — the per-register
+  query was `OR: [{ cashRegisterId: register.id }, { cashRegisterId: null }]`, so
+  rows written before cash registers existed were exported under *every* register
+  of the branch. Running the export once per Kasse reported the same receipts and
+  turnover twice, under two Z_KASSE_IDs. A legacy row has one rightful home — the
+  branch's default register — so the NULL clause is added only when the register
+  being exported *is* the default one. Attribution for the default register is
+  unchanged, so the migration neither loses nor moves rows.
+- `dsfinv-k-legacy-register.spec.ts` — red-proven: the unconditional OR fails
+  both exposure tests, both controls pass.
+
+**The dependency gate went red overnight, for the second time this month**
+
+- `pnpm-workspace.yaml`, `pnpm-lock.yaml` — CI on `5eca6532` failed at
+  `pnpm audit --prod --audit-level moderate` (31 findings, 13 high) before any
+  typecheck or test ran. `master` had been green on `cd3b63f8`; the advisories
+  were published afterwards and no code changed — the same shape as the semver
+  case on 2026-12-17. Two causes survived severity and reachability filtering:
+  node-forge (high, GHSA-w9q8-q27m-pgqx and the surrounding 1.4.x set), where the
+  existing `^1.4.3` override still resolved to 1.4.4 while the advisories need
+  >=1.5.0; and minimatch (moderate, GHSA-p9q2-3w37-w9wr), transitive via
+  archiver > {archiver-utils,readdir-glob} > glob, where `^11.0.10` resolved to
+  11.0.12 while the patch landed in 11.0.25. Both lines are single-version in the
+  tree, so a blanket pin is safe here — unlike semver, where 6.x and 7.x
+  coexisted and the override had to be scoped by range. Four package versions
+  move in the lockfile.
+- `docs/releases/2026-12-30-node-forge-minimatch-override.md` — the decision
+  record, since both packages sit in paths that could change behaviour.
+- Verified rather than assumed: `src/modules/verifactu` 23/23 (node-forge parses
+  the PKCS#12 certificates for that path).
+
+**C5, C6: Spain's VERI*FACTU ran dark only because no branch was Spanish**
+
+- `apps/backend/src/modules/verifactu/{verifactu.service,verifactu.controller}.ts`,
+  `.env.example` — VERI*FACTU is implemented but never certified
+  (`docs/verifactu.md`), and this deployment is German: KassenSichV via
+  fiskaltrust is the applicable regime. The path was inert only as a property of
+  the data, not of the software — one wrong branch row and it would go live on an
+  installation with no business reporting to AEAT. `VERIFACTU_ENABLED` must now
+  be exactly `"true"`; anything else, including unset, is off. Off means five
+  things at both entry points: `recordPaidOrder`/`recordRefund` return before the
+  order is read, so no record is written and no invoice number consumed; the
+  minute-sweep returns before touching the table; `submitAll` is inert if called
+  directly; `sendNow` refuses with a message naming the variable instead of
+  reporting a success that sent nothing; and every `/v1/verifactu/*` route
+  answers 404, so the surface does not exist for a caller who guessed the path.
+  The module stays registered and the service injectable, because OrdersService
+  depends on it and removing it would break checkout DI.
+- Three specs (`verifactu-kill-switch`, `verifactu-taxable`,
+  `verifactu.integration`) — the switch is covered from the order path, the sweep
+  and the route surface. The finding numbers are C5 and C6 in
+  `docs/OWASP-BUG-HUNT-2026-12-27.md`: the F2 duplicate guard was an unlocked
+  read-then-write placed before `lockChain()`, and the submission sweep was
+  guarded by a per-process boolean. Calling this "V12" would have been wrong —
+  V12 is the cash ceiling in `orders/settlement.ts`.
+- `docs/register/qms-kompetenzen.csv` — K-04 now states outright that Spanish
+  fiscalisation is off.
+
+**C1-C4: the DSFinV-K export hid what it did, or counted money twice**
+
+- `apps/backend/src/modules/dsfinv-k/{dsfinv-k.build,dsfinv-k.map,dsfinv-k.service,dsfinv-k.controller}.ts`
+  — four defects on the one path an auditor actually opens, all the same failure
+  in the end. C1: a PENDING/SIGNING receipt is dropped on purpose (an unsigned
+  row is not a document), but the count lived only in the application log — and a
+  silent gap in a fiscal export reads as an omission. The ZIP's table set is
+  fixed by `index.xml`, so a note cannot get its own file without the dataset
+  contradicting its index; the GDPdU header allows exactly one `<Comment>` inside
+  `DataSupplier` (the DTD fixes it as `(Name, Location, Comment)`), so the note is
+  appended there and the provenance line kept. C2: the refund reference derived
+  the original's closing number from `cbReceiptMoment.toISOString()`, which is
+  UTC — a sale at 00:30 Berlin is 22:30 UTC the previous day, so it resolved to
+  the previous business day and counted one closing too low, pointing the
+  correction at the wrong Z_NR. It now uses the branch-local date through the
+  same `formatLocalDate` the rest of the export uses. C3: a Tagesabschluss is
+  signed and belongs in the export, but its amount is the day's net till movement
+  which the day's own sale receipts already carry — it now keeps its Bonkopf and
+  TSE transaction while booking zero turnover and no tender rows, so the day is
+  no longer counted twice against its own sales. C4: `tse.csv` was built from
+  `FiskaltrustDeSettings.cashboxId` with a hardcoded `TSE_ID=1` while
+  `transactions_tse.csv` joined by serial — the join resolved, but the master row
+  named a different device, so a receipt could not be traced to a certified TSE.
+  The master list is now derived from the serials that actually signed, one row
+  per device, and each transaction looks its own device's id up instead of a
+  fixed `1`; `sandbox` is excluded on both sides, matching the mapper.
+- `dsfinv-k-export-integrity.spec.ts`, `dsfinv-k.spec.ts` — the export's
+  self-agreement and the stated omissions.
+
+**C7-C15: nine findings across six modules**
+
+Each with a regression test that fails on the unfixed code, except where the
+finding is a scope or a state machine. One commit, 25 files.
+
+- `apps/backend/src/modules/inventory/inventory.service.ts` (C7) — the base unit
+  labels every stored number: `currentStock`, every `StockBatch.quantityRemaining`,
+  every `StockMovement.quantity`. Renaming KG to G converted nothing and
+  reinterpreted 5 kg as 5 g while the batches still held 5 kg. Refused while the
+  item holds stock (non-zero balance, open batch, or any movement); a fully
+  consumed item may still be re-unit-ed.
+- `apps/backend/src/integrations/integrations.controller.ts`,
+  `apps/backend/test/referrals.e2e-spec.ts` (C8) — `/rewards` returned a
+  customer's balance and personal referral code keyed by an arbitrary phone
+  number, behind `orders:write` alone, while `getOrder` gates the same class of
+  data behind `orders:read_customer`. Both scopes are now required (the guard
+  ANDs them); the referral e2e key carries the extra scope.
+- `apps/backend/src/modules/hr/{hr.controller,hr.service}.ts` (C9) — `StaffPay` is
+  keyed by `userId`, so a pay profile is per person while the action is taken from
+  one branch: a manager in one branch could set what another branch's payroll
+  pays. The actor must now be in every branch the person works in. The finding's
+  premise was partly wrong and the note is worth keeping: permissions are per
+  restaurant, not per branch (`BranchAccessService` says so; `UserBranch` is not
+  consulted for access), so this was never a cross-tenant hole — it was a
+  cross-branch one.
+- `apps/backend/src/modules/attendance/{attendance.controller,attendance.service}.ts`,
+  `apps/backend/test/attendance.e2e-spec.ts` (C10) — `correct()` scoped by
+  `branch.restaurantId` only and the DTO had no `branchId`, so `attendance.manage`
+  in one branch could rewrite a sibling branch's timesheet. The endpoint now
+  requires `branchId`, access-checks it, and the query filters on it.
+- `apps/backend/src/modules/gift-cards/gift-cards.service.ts`,
+  `packages/types/src/gift-cards.ts` (C11) — issuing a card bounded one card but
+  not the branch's total spendable value, so a loop of valid issues could mint
+  unbounded stored value. `GIFT_CARD_MAX_OUTSTANDING` (25 000) now bounds the sum
+  of active balances.
+- `apps/web/lib/offline-cache.ts` (C12) — the offline cache kept customers, staff,
+  hr, dues, invoices, accounting and gift-cards in plain `localStorage` for up to
+  seven days: readable by any script on the origin and by the next person to pick
+  up a shared tablet. None of those screens is needed to keep selling while
+  offline, so they are skipped.
+- `apps/web/lib/csp.ts` (C13) — `connect-src` allowed `ws:`/`wss:` to any host,
+  which defeats `connect-src` on a page holding an authenticated session. The
+  realtime client connects to this same origin (`/socket.io` is proxied by Next),
+  so `'self'` covers it, plus a configured gateway as an exact origin.
+- `apps/backend/src/backup/backup.service.ts` (C14) — the operator-supplied S3
+  endpoint was used for Put/Get/Delete with the stored credentials and no address
+  check: an SSRF primitive reaching cloud metadata or an internal service. Refused
+  when it resolves to a private or internal address, with one explicit opt-in
+  (`BACKUP_ALLOW_PRIVATE=true`) for an on-prem MinIO. Enforced at the funnel every
+  caller passes and before the settings probe writes.
+- `apps/backend/src/system/update.service.ts`,
+  `apps/web/{hooks/use-updates.ts,app/(dashboard)/settings/updates/page.tsx}`
+  (C15) — the manifest check collapsed "cannot tell" into "exists", so an
+  unreachable GHCR meant the update button was offered for an image nobody had
+  confirmed. Now three states (published / building / unknown) and unknown says
+  so instead of claiming "up to date". The finding's first half was wrong —
+  `digests.json` is signature-verified against a key baked into the image and
+  pulled by digest; the second half was real.
+- `apps/backend/src/modules/security-c7-c14.spec.ts`,
+  `apps/web/lib/{csp,offline-cache}.test.ts`, five staff i18n catalogs — the
+  regression tests and the strings they need.
+- Red-proven one finding at a time: C7 1/4, C9 1/3, C10 1/2, C12 1/4, C13 1/4,
+  C14 3/4, with the control tests green in every run.
+
+**The test and lint work those fixes pulled in**
+
+- `apps/backend/src/modules/security-c7-c14.spec.ts` — cast the attendance prisma
+  fake at the call site instead of widening the spec's type.
+- `apps/backend/src/backup/backup.service.ts`,
+  `apps/backend/src/modules/gift-cards/gift-cards.service.spec.ts`,
+  `apps/backend/src/system/update.service.ts` — prettier on the three files CI
+  flagged.
+- `apps/backend/test/{attendance,backup-schedule}.e2e-spec.ts` — adapted for the
+  C10 and C14 changes.
+- `apps/backend/test/attendance.e2e-spec.ts` — a foreign branch correcting
+  attendance now expects 403 rather than a silent success.
+- `apps/backend/src/integrations/integrations.order-flow.spec.ts` — assert on the
+  response shape instead of the string "900" appearing somewhere in the JSON.
+- Verified: backend unit 1137 passed and web 149 passed, as reported by the
+  morning commits (`f6df1483`, `948d8394`); the later commits on this day record
+  their red-proofs per finding rather than a fresh total, and CI on the merged
+  head is what actually gated the branch.
+
+**Merged**
+
+- PR #1 (`fix/owasp-2026-12-27`) merged as `2e3efaac`. It carries the C1-C6 work
+  recorded above and in the 2026-12-27 entry; the merge itself changed no file
+  content beyond bringing the branch in.
+
 ### 2027-01-01
 
 **The dependency audit gate turned red on its own**
