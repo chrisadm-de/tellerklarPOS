@@ -48,7 +48,7 @@ FROM docker:cli AS dockercli
 # after first trying `apk add ... curl` inline below. Isolating the fetch
 # here keeps the runtime stage's apk install byte-for-byte what it was
 # before self-update existed.
-FROM alpine:3.20 AS compose-fetch
+FROM alpine:3.25 AS compose-fetch
 ARG TARGETARCH=amd64
 RUN apk add --no-cache curl \
   && case "$TARGETARCH" in \
