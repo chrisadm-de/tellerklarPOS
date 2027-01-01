@@ -12,6 +12,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useBranch } from "@/hooks/use-branch";
+import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
 import {
   useHrActions,
   useLeave,
@@ -369,8 +370,13 @@ function TeamView() {
   const { t: translate } = useI18n();
   const { branchId } = useBranch();
   const params = useSearchParams();
+  const me = useCurrentUser();
+  // Payroll is its own permission now (C18): a rostering manager must not see
+  // the tab at all, rather than open it and collect 403s from every call.
+  const canPayroll = hasPermission(me.data?.user, "payroll.manage");
   const [tab, setTab] = useState<Tab>(() => {
     const t = params.get("tab");
+    if (t === "payroll" && !canPayroll) return "schedule";
     return TABS.find((x) => x === t) ?? "schedule";
   });
   return (
@@ -380,7 +386,7 @@ function TeamView() {
         <p className="text-sm text-muted-foreground">{translate("Schedules, leave, payroll and performance")}</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        {TABS.map((t) => (
+        {TABS.filter((t) => t !== "payroll" || canPayroll).map((t) => (
           <button
             key={t}
             type="button"
@@ -396,7 +402,7 @@ function TeamView() {
       </div>
       {tab === "schedule" && <Schedule branchId={branchId} />}
       {tab === "leave" && <Leave branchId={branchId} />}
-      {tab === "payroll" && <Payroll branchId={branchId} />}
+      {tab === "payroll" && canPayroll && <Payroll branchId={branchId} />}
       {tab === "performance" && <Performance branchId={branchId} />}
     </div>
   );

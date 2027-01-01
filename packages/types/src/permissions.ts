@@ -38,7 +38,10 @@ export const PERMISSIONS = [
   { key: "attendance.manage", label: "Manage Staff Attendance", category: "Staff" },
   { key: "delivery.manage", label: "Manage Deliveries", category: "Delivery" },
   { key: "delivery.rider", label: "Use the Rider App (own deliveries)", category: "Delivery" },
-  { key: "staff.manage", label: "Manage Staff Schedules, Leave & Payroll", category: "Staff" },
+  { key: "staff.manage", label: "Manage Staff Schedules & Leave", category: "Staff" },
+  // Salary data is not rostering. Keeping both on staff.manage meant a manager
+  // who may plan shifts could download every colleague's salary slip (C18).
+  { key: "payroll.manage", label: "Manage Payroll Runs & See Salary Slips", category: "Staff" },
   { key: "accounting.manage", label: "Manage Accounting", category: "Accounting" },
   { key: "expenses.submit", label: "Submit Expenses for Approval", category: "Accounting" },
   { key: "expenses.approve", label: "Approve or Reject Expenses", category: "Accounting" },
@@ -124,7 +127,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<StaffRole, PermissionKey[]> = {
     "discounts.apply", "discounts.unlimited", "bills.print", "tables.manage", "tables.view", "menu.manage", "menu.view",
     "inventory.manage", "reports.access", "kds.manage",
     "reservations.manage", "customers.manage", "refunds.process",
-    "attendance.manage", "delivery.manage", "staff.manage", "accounting.manage", "invoices.manage", "marketing.manage", "operations.manage",
+    "attendance.manage", "delivery.manage", "staff.manage", "payroll.manage", "accounting.manage", "invoices.manage", "marketing.manage", "operations.manage",
     "menu.price", "table.session", "ratings.view", "nfc.manage", "ai.use",
   ],
   CASHIER: [

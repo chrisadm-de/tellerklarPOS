@@ -39,6 +39,11 @@ const GRANT_WHEN_CREATED: Record<string, string[]> = {
   // ADMINISTRATOR are backfilled regardless (ALWAYS_FULL_ACCESS_ROLES); these
   // two would otherwise lose a feature they had before the gate existed.
   'ai.use': ['RESTAURANT_MANAGER', 'ACCOUNTANT'],
+  // Added 2027-01-01 when payroll was split off staff.manage (C18). Only the
+  // role that already held staff.manage gets it, so no role gains access it
+  // did not have before the split — the point was to take payroll *away* from
+  // the shift planners, not to hand it to anyone new.
+  'payroll.manage': ['RESTAURANT_MANAGER'],
 };
 
 // System roles added after the first release. Restaurants that signed up earlier never got them, so they are

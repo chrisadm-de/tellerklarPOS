@@ -688,6 +688,77 @@ export class HrService {
   }
 
   /**
+   * A person's own salary slips, without holding payroll.manage. Before this, a
+   * plain staff member had no way to see what they were paid and had to ask a
+   * manager — who could see everyone's (C18).
+   *
+   * Only FINALIZED and PAID runs: a DRAFT run is still being adjusted, and a
+   * draft number shown as a payslip is a promise the books have not made yet.
+   */
+  async ownSlips(userId: string) {
+    const lines = await this.prisma.payrollLine.findMany({
+      where: {
+        userId,
+        run: { status: { in: ['FINALIZED', 'PAID'] } },
+      },
+      include: {
+        run: {
+          select: {
+            id: true,
+            branchId: true,
+            periodStart: true,
+            periodEnd: true,
+            status: true,
+            paidAt: true,
+            paymentMethod: true,
+            branch: {
+              select: {
+                name: true,
+                address: true,
+                restaurant: { select: { name: true, legalName: true } },
+              },
+            },
+          },
+        },
+      },
+      orderBy: { run: { periodStart: 'desc' } },
+      take: 60,
+    });
+    return lines.map((line) => ({
+      runId: line.run.id,
+      branchId: line.run.branchId,
+      employer:
+        line.run.branch.restaurant.legalName ?? line.run.branch.restaurant.name,
+      branch: line.run.branch.name,
+      address: line.run.branch.address,
+      periodStart: line.run.periodStart,
+      periodEnd: line.run.periodEnd,
+      status: line.run.status,
+      paidAt: line.run.paidAt,
+      paymentMethod: line.run.paymentMethod,
+      hoursWorked: Number(line.hoursWorked),
+      overtimeHours: Number(line.overtimeHours),
+      overtimePay: Number(line.overtimePay),
+      calculation: line.calcInputs,
+      earnings: {
+        basePay: Number(line.basePay),
+        tipShare: Number(line.tipShare),
+        allowances: Number(line.allowances),
+        bonus: Number(line.bonus),
+      },
+      deductions: {
+        unpaidLeave: Number(line.unpaidLeaveDeduction),
+        late: Number(line.lateDeduction),
+        absence: Number(line.absenceDeduction),
+        advanceRecovery: Number(line.advanceRecovery),
+        other: Number(line.otherDeductions),
+      },
+      netPay: Number(line.netPay),
+      note: line.adjustmentNote,
+    }));
+  }
+
+  /**
    * Separation of duties: someone who is paid on a run may not approve or pay it, unless they can manage
    * roles (the owner/administrator, who set the pay in the first place).
    */
