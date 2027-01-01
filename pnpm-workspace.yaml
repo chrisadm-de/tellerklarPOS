@@ -9,7 +9,10 @@ overrides:
   cross-spawn: ^7.1.2
   engine.io: ^6.6.13
   # GHSA-37g9-w4hg-h9qr: Socket.IO's adapter and Engine.IO client still request ws ~8.21.0.
-  ws: ^8.23.0
+  # Raised to 8.23.4 on 2027-01-01 for four advisories published 2026-12-30/31:
+  # GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr (both >=8.23.2),
+  # GHSA-8862-65x6-997w, GHSA-25qv-j4h4-x525 (both >=8.23.4).
+  ws: ^8.23.4
   # Command injection / path traversal / prototype pollution advisories; reached only through the shadcn dev CLI.
   systeminformation: ^5.33.23
   # ReDoS in Schema.TemplateLiteral (<=3.22.0); reached only through prisma's config loader.
@@ -21,14 +24,23 @@ overrides:
   # only calls the shared `.load()` API, which exists unchanged on both the
   # v3 and v4 lines, so collapsing it onto v4 here is safe and closes the
   # v3.15.1 CVE too instead of leaving a second unpatched copy in the graph.
-  js-yaml: ^4.3.2
-  hono: ^4.13.16
+  # Raised to 4.3.3 on 2027-01-01 for GHSA-2xrw-5p2q-h55j (published 2026-12-30).
+  js-yaml: ^4.3.3
+  # GHSA-fchq-xxfc-3c5m (low, published 2026-12-31): the AWS Lambda adapters
+  # put the Host header into the request URL unvalidated, patched in 4.13.26.
+  hono: ^4.13.26
   '@hono/node-server': ^2.1.6
   # GHSA-w9q8-q27m-pgqx (high, TLS client certificate bypass via session
   # resumption) and the surrounding 1.4.x advisories, published after the
   # 2026-12-17 dependency pass. One of them needs >=1.5.0, so ^1.6.0.
   node-forge: ^1.6.0
-  glob: ^14.0.2
+  # Raised from ^14.0.2 to ^15.0.14 on 2027-01-01. Two of the three advisories
+  # (GHSA-c2rc-mfgr-7g6v, GHSA-hp5p-9wvv-f553) are closed by 14.0.9, but
+  # GHSA-ph72-6qx5-m2gq needs >=15.0.5, so patching to 14.0.9 would leave the
+  # gate red. archiver-utils declares `glob ^10.0.0`; the override deliberately
+  # leaves that range, and the export/archive paths are exercised in the test
+  # run that accompanies this change.
+  glob: ^15.0.14
   # GHSA-p9q2-3w37-w9wr (moderate, superlinear CPU DoS in mergeRows), patched
   # in 11.0.25; the 11.x line is the only one in the tree (via archiver > glob).
   minimatch: ^11.0.31
