@@ -427,18 +427,28 @@ function PosPageInner() {
           />
         </Card>
       ) : (
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 overflow-hidden lg:grid-cols-[1fr_360px]">
-          <div className="flex min-h-0 flex-col gap-3">
-            <Card className="min-h-0 flex-1 overflow-hidden p-3 sm:p-5">
-              <ProductGrid
-                branchId={branchId}
-                onSelect={handleSelect}
-                menu={menu}
-                pauseLabels={pauseLabels}
-                taxMode={taxMode}
-              />
-            </Card>
-          </div>
+        <div
+          className={cn(
+            "grid min-h-0 flex-1 grid-cols-1 gap-6 overflow-hidden lg:grid-cols-[1fr_360px]",
+            // While a sent/billed order is open, show only the cart (checkout):
+            // the menu would let staff add lines that no visible cart accepts,
+            // silently losing them.
+            activeOrder && "lg:grid-cols-[360px] lg:justify-center",
+          )}
+        >
+          {!activeOrder && (
+            <div className="flex min-h-0 flex-col gap-3">
+              <Card className="min-h-0 flex-1 overflow-hidden p-3 sm:p-5">
+                <ProductGrid
+                  branchId={branchId}
+                  onSelect={handleSelect}
+                  menu={menu}
+                  pauseLabels={pauseLabels}
+                  taxMode={taxMode}
+                />
+              </Card>
+            </div>
+          )}
 
           <Card
             className={cn(
