@@ -433,7 +433,15 @@ function PosPageInner() {
             // While a sent/billed order is open, show only the cart (checkout):
             // the menu would let staff add lines that no visible cart accepts,
             // silently losing them.
-            activeOrder && "lg:grid-cols-[360px] lg:justify-center",
+            // While a sent/billed order is open, show only the cart (checkout):
+            // the menu would let staff add lines that no visible cart accepts,
+            // silently losing them. The single column is wider than the normal
+            // 360px cart so long bills stay readable while paying.
+            // While a sent/billed order is open, show only the cart (checkout):
+            // the menu would let staff add lines that no visible cart accepts,
+            // silently losing them. The single column is wider than the normal
+            // 360px cart so long bills stay readable while paying.
+            activeOrder ? "lg:grid-cols-[min(960px,100%)]" : "lg:grid-cols-[1fr_360px]",
           )}
         >
           {!activeOrder && (
