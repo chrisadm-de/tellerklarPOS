@@ -1,0 +1,107 @@
+# Dependabot configuration.
+#
+# Security updates are switched on in the repository settings and need no file.
+# This file adds *version* updates, which Dependabot otherwise never opens, and
+# it exists mainly for one reason: three ecosystems in this repository are
+# updated independently and silently drift apart.
+#
+#   1. root      pnpm workspace (apps/*, packages/*)  -> pnpm-lock.yaml
+#   2. mobile    its own npm project                  -> mobile/package-lock.json
+#   3. docker    three Dockerfiles with base images
+#
+# The mobile project is the case that actually hurt: it has its own overrides
+# block and its own lockfile, so a root pnpm override does not reach it. When
+# glob and tar were patched at the root on 2027-01-01, four glob alerts stayed
+# open in mobile/ until they were fixed separately in #7. Keeping both
+# ecosystems in one file makes that divergence visible instead of discovered.
+
+version: 2
+updates:
+  # Root pnpm workspace. Dependabot runs the pnpm named in package.json
+  # ("packageManager": "pnpm@11.10.0") against lockfileVersion 9.0.
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Europe/Berlin"
+    open-pull-requests-limit: 5
+    # Dev dependencies are separated on purpose: a runtime bump can change
+    # behaviour, a dev bump mostly changes tooling. One PR group per kind keeps
+    # a review able to tell which is which.
+    groups:
+      root-runtime:
+        dependency-type: "production"
+        update-types: ["minor", "patch"]
+      root-dev:
+        dependency-type: "development"
+        update-types: ["minor", "patch"]
+    # Majors stay ungrouped and arrive one at a time: the glob 14 -> 15 move
+    # showed why a major needs its own PR, its own compatibility evidence and
+    # a look at which packages declare a narrower range than the override.
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "chore(deps)"
+
+  # mobile/ is a separate npm project with its own lockfile and overrides.
+  # Without this entry its dependencies are only ever touched when a security
+  # advisory happens to fire — which is how the glob alerts sat open.
+  - package-ecosystem: "npm"
+    directory: "/mobile"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:15"
+      timezone: "Europe/Berlin"
+    open-pull-requests-limit: 3
+    groups:
+      mobile-all:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+    labels:
+      - "dependencies"
+      - "javascript"
+    commit-message:
+      prefix: "chore(deps)"
+      prefix-development: "chore(deps-dev)"
+      include: "scope"
+
+  # Base images: node:22-alpine (and alpine3.22 in the updater), alpine:3.20 and
+  # docker:cli in the compose path. Tag updates keep the alpine minor pinned to
+  # what was tested; a digest-only change is still reported because the
+  # Dockerfile pins no digest today.
+  - package-ecosystem: "docker"
+    directories:
+      - "/apps/backend"
+      - "/apps/web"
+      - "/updater"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:30"
+      timezone: "Europe/Berlin"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "chore(docker)"
+
+  # The workflow actions themselves. Pinned to commit SHAs in several workflows,
+  # which Dependabot can update in place while keeping the pin.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:45"
+      timezone: "Europe/Berlin"
+    open-pull-requests-limit: 3
+    groups:
+      actions:
+        patterns: ["*"]
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "ci(actions)"
