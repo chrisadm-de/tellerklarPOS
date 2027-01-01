@@ -766,4 +766,80 @@ run('Standalone mode (e2e)', () => {
     expect(Number(paid.discountAmount)).toBe(20);
     expect(Number(paid.tipAmount)).toBe(9);
   });
+
+  // C17: an offline sale can be up to 90 days old when it syncs, so it can land
+  // in a day whose cash count and Z-report were written days earlier. The money
+  // is real and must be booked, but the day's figures no longer include it.
+  it('flags an offline sale dated into a day that is already closed', async () => {
+    // Noon UTC, so the local business date is the same in any timezone the
+    // fixture restaurant could realistically be set to.
+    const soldAt = new Date(Date.now() - 30 * 86_400_000);
+    soldAt.setUTCHours(12, 0, 0, 0);
+    const day = soldAt.toISOString().slice(0, 10);
+
+    // email is unique per restaurant, not globally, so it is not a unique key.
+    const ownerUser = await prisma.user.findFirstOrThrow({
+      where: { email: 'owner@demo.local' },
+    });
+    await prisma.cashClosing.create({
+      data: {
+        branchId,
+        businessDate: new Date(`${day}T00:00:00.000Z`),
+        openingFloat: 0,
+        cashSales: 100,
+        expectedCash: 100,
+        countedCash: 100,
+        variance: 0,
+        closedById: ownerUser.id,
+      },
+    });
+
+    const sale = {
+      ...saleBase(31),
+      soldAt: soldAt.toISOString(),
+      items: [{ menuItemId: itemId, quantity: 1, unitPrice: 60 }],
+      payments: [{ method: 'CASH', amount: 60 }],
+    };
+    const r = (await post('sales', { sales: [sale] }).expect(201)).body
+      .results[0];
+
+    // Recorded, not refused: the sale is real money.
+    expect(r.status).toBe('created');
+    expect(r.review).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: 'SOLD_ON_CLOSED_DAY',
+          businessDate: day,
+          closing: 'CASH',
+        }),
+      ]),
+    );
+
+    const order = await prisma.order.findFirstOrThrow({
+      where: { branchId, clientRequestId: sale.id },
+    });
+    expect(order.notes).toContain(day);
+    expect(order.notes).toMatch(/already closed/);
+    expect(order.notes).toMatch(/not in that day's figures/);
+
+    await prisma.cashClosing.deleteMany({
+      where: { branchId, businessDate: new Date(`${day}T00:00:00.000Z`) },
+    });
+  });
+
+  it('does not flag an offline sale on a day that is still open', async () => {
+    const sale = {
+      ...saleBase(32),
+      items: [{ menuItemId: itemId, quantity: 1, unitPrice: 60 }],
+      payments: [{ method: 'CASH', amount: 60 }],
+    };
+    const r = (await post('sales', { sales: [sale] }).expect(201)).body
+      .results[0];
+    expect(r.status).toBe('created');
+    expect(
+      (r.review || []).some(
+        (f: { type: string }) => f.type === 'SOLD_ON_CLOSED_DAY',
+      ),
+    ).toBe(false);
+  });
 });

@@ -83,13 +83,26 @@ export type OfflineSalesDto = z.infer<typeof offlineSalesSchema>;
  * Something the owner should look at, even though the sale was recorded: the
  * customer paid what the phone showed, which no longer matches the server.
  */
-export type SaleReviewFlag = {
-  type: 'PRICE_CHANGED';
-  menuItemId: string;
-  name: string;
-  phonePrice: number;
-  serverPrice: number;
-};
+export type SaleReviewFlag =
+  | {
+      type: 'PRICE_CHANGED';
+      menuItemId: string;
+      name: string;
+      phonePrice: number;
+      serverPrice: number;
+    }
+  /**
+   * The sale is real money and is recorded, but it is dated into a business day
+   * that was already closed (cash count written, or a locked month/year). The
+   * day's figures do not contain it, so the owner has to see it here rather
+   * than find it later during a reconciliation (C17).
+   */
+  | {
+      type: 'SOLD_ON_CLOSED_DAY';
+      businessDate: string;
+      closing: 'CASH' | 'PERIOD';
+      periodKind?: string;
+    };
 
 /** Why a sale was not recorded. The phone keeps it and offers the right next step. */
 export type RefusalCode =

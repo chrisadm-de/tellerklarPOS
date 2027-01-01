@@ -1,6 +1,6 @@
 # OWASP bug hunt — 27 December 2026
 
-<!-- qms: id=QMS-22 version=1.6 stand=2026-12-30 autor=OpenClaw freigabe=offen naechste-pruefung=2027-06-27 -->
+<!-- qms: id=QMS-22 version=1.7 stand=2027-01-01 autor=OpenClaw freigabe=offen naechste-pruefung=2027-06-27 -->
 
 **Reviewed commit:** `cd3b63f8` (`master`). **Scope:** `apps/backend/src` (~87k lines) and
 `apps/web/{app,components,lib,hooks}` (~56k lines). **Method:** 12 parallel read-only
@@ -101,6 +101,8 @@ in the same branch.
 | C13 | `connect-src` no longer allows `ws:`/`wss:` to any host; only 'self' plus an explicitly configured gateway origin. | `apps/web/lib/csp.test.ts` | yes — the socket-origin test fails with the wildcard restored |
 | C14 | The operator-supplied S3 endpoint is resolved and refused when it points at a private/internal address, unless `BACKUP_ALLOW_PRIVATE=true`. Checked at the one funnel every caller passes, and before the settings probe writes. | `security-c7-c14.spec.ts` (4 tests) | yes — 3 of 4 fail when the guard returns early |
 | C15 | The GHCR manifest check now has three states: published / building / unknown. Unknown no longer reads as "exists" and no longer claims "up to date". | `update.service.ts` + UI badge | n/a — state machine; the old code collapsed null into "exists" |
+| C16 | The tar scan now reads the whole stream: it requires the end-of-archive marker to be a full pair of zero blocks, refuses a lone block when a header follows, refuses real bytes after the marker, and refuses an archive that ends without one. | `safe-tar.spec.ts` (3 new) | yes — all 3 fail when the scan stops at the first zero block again |
+| C17 | An offline sale dated into a business day that already has a cash count, or sits inside a locked month/year, is recorded and flagged `SOLD_ON_CLOSED_DAY` (response field plus a review note on the order), so the day it is missing from is visible. | `closed-day.spec.ts` (5 tests) + `standalone.e2e-spec.ts` (2 tests) | partly — the unit tests pin the lookup; the e2e pair needs `STANDALONE_E2E=1` and a database |
 
 **A defect found by the fix, not by the hunt:** the first version of the V1 guard still
 let a peer push blank an existing account's password. `sync_clean_row` strips
@@ -140,6 +142,24 @@ join on `TSE_ID` resolved, but the master row named a different device, so a rec
 not be traced to a certified TSE. The master list is now derived from the serials that
 actually signed, and each transaction looks up its own device's id. `sandbox` is excluded in
 both places for the same reason.
+
+### C16-C17: one finding was half right
+
+**C16's mechanism is real, but not the one the finding names.** The finding says the scan
+"stops at the first end-of-archive block of the first gzip member". Both halves need
+qualifying. `createGunzip` decompresses concatenated members as one stream — verified:
+two gzipped buffers yield both payloads — so "the first gzip member" is not a boundary at
+all for the scanner. What actually differs is the *number* of zero blocks: tar ends an
+archive with two, the scan accepted the first one as an end. Tested against a member
+ending in a single zero block followed by a second member carrying a symlink to `/etc`:
+GNU tar 1.35 stops and extracts nothing, BusyBox tar 1.37 warns "A lone zero block",
+carries on, and **writes the symlink to disk** — which is the production image's tar
+(`node:22-alpine`). So the reach is narrower than "concatenated members are extracted"
+and real exactly where it matters.
+
+C17 was accurate as filed. The 90-day window in `sold-at.ts` is there for a good reason
+(a phone can be offline for weeks, and the money is real), so the fix records the sale
+rather than refusing it, and flags it.
 
 ### C7-C15: two findings corrected while fixing them
 

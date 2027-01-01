@@ -15,6 +15,9 @@ import {
 } from '../modules/orders/pricing';
 import { OrdersService } from '../modules/orders/orders.service';
 import { StandaloneReservationsService } from './standalone-reservations.service';
+import { BranchTimeService } from '../common/services/branch-time.service';
+import { localDate } from '../common/time';
+import { closedDayOf } from './closed-day';
 import { resolveSoldAt } from './sold-at';
 import {
   LineConflict,
@@ -66,6 +69,7 @@ export class StandaloneService {
     private readonly orders: OrdersService,
     private readonly bookings: StandaloneReservationsService,
     private readonly allergens: AllergensService,
+    private readonly time: BranchTimeService,
   ) {}
 
   menuPauses(branchId: string) {
@@ -315,10 +319,13 @@ export class StandaloneService {
     body: OfflineSalesDto,
   ): Promise<{ results: OfflineSaleResult[] }> {
     const results: OfflineSaleResult[] = [];
+    // One lookup for the batch: the branch zone cannot change mid-request, and a
+    // phone can send a whole day of sales at once.
+    const tz = await this.time.tzForBranch(branchId);
     for (const sale of body.sales) {
       try {
         results.push(
-          await this.recordSale(user, branchId, sale, body.deviceName),
+          await this.recordSale(user, branchId, sale, body.deviceName, tz),
         );
       } catch (err) {
         const reason =
@@ -340,7 +347,8 @@ export class StandaloneService {
     user: SessionUser,
     branchId: string,
     sale: OfflineSaleDto,
-    deviceName?: string,
+    deviceName: string | undefined,
+    tz: string,
   ): Promise<OfflineSaleResult> {
     const existing = await this.prisma.order.findFirst({
       where: { branchId, clientRequestId: sale.id },
@@ -386,6 +394,13 @@ export class StandaloneService {
     // The phone's clock is not trusted: see sold-at.ts.
     const when = resolveSoldAt(sale.soldAt);
     if (!when.ok) throw new SaleRefused('SALE_TOO_OLD', when.reason);
+
+    // A sale may be up to 90 days old when it syncs, so it can be dated into a
+    // day whose cash count and Z-report are already written. The money is real
+    // and is recorded; the flag is what keeps it from being discovered only at
+    // reconciliation time (C17).
+    const bizDate = localDate(when.at, tz);
+    const closedDay = await closedDayOf(this.prisma, branchId, bizDate);
 
     // One line per dish + portion + add-ons; repeats merged.
     let merged: MergedLine[];
@@ -552,19 +567,33 @@ export class StandaloneService {
         );
       }
     }
-    const review: SaleReviewFlag[] = priced.flatMap((m) =>
-      Math.abs(m.menuPrice - m.unitPrice) > 0.005
+    const review: SaleReviewFlag[] = [
+      ...priced.flatMap((m) =>
+        Math.abs(m.menuPrice - m.unitPrice) > 0.005
+          ? [
+              {
+                type: 'PRICE_CHANGED' as const,
+                menuItemId: m.menuItemId,
+                name: m.label,
+                phonePrice: m.unitPrice,
+                serverPrice: m.menuPrice,
+              },
+            ]
+          : [],
+      ),
+      ...(closedDay.closed
         ? [
             {
-              type: 'PRICE_CHANGED' as const,
-              menuItemId: m.menuItemId,
-              name: m.label,
-              phonePrice: m.unitPrice,
-              serverPrice: m.menuPrice,
+              type: 'SOLD_ON_CLOSED_DAY' as const,
+              businessDate: bizDate,
+              closing: closedDay.kind,
+              ...(closedDay.kind === 'PERIOD'
+                ? { periodKind: closedDay.periodKind }
+                : {}),
             },
           ]
-        : [],
-    );
+        : []),
+    ];
 
     // Who the bill is for: the same phone number is the same customer.
     const customerId = sale.customer
@@ -585,6 +614,11 @@ export class StandaloneService {
       });
     }
 
+    const priceReview = review.filter(
+      (r): r is Extract<SaleReviewFlag, { type: 'PRICE_CHANGED' }> =>
+        r.type === 'PRICE_CHANGED',
+    );
+
     const note = [
       `Offline sale ${sale.localNumber}${deviceName ? ` on ${deviceName}` : ''}`,
       sale.tableLabel ? `(${sale.tableLabel})` : '',
@@ -600,8 +634,17 @@ export class StandaloneService {
       when.clamped
         ? `[Review: the phone's clock was ahead (it said ${sale.soldAt}); booked at the time the server received it]`
         : '',
-      review.length
-        ? `[Review: charged ${review.map((r) => `${r.name} ${r.phonePrice} (menu now ${r.serverPrice})`).join(', ')}]`
+      closedDay.closed
+        ? `[Review: sold ${bizDate}, a day already closed (${
+            closedDay.kind === 'CASH'
+              ? 'cash count written'
+              : `inside a locked ${closedDay.periodKind.toLowerCase()} closing`
+          }); this sale is not in that day's figures]`
+        : '',
+      // Only the price flags belong in this sentence; the closed-day flag has
+      // its own line above and carries no dish.
+      priceReview.length
+        ? `[Review: charged ${priceReview.map((r) => `${r.name} ${r.phonePrice} (menu now ${r.serverPrice})`).join(', ')}]`
         : '',
     ]
       .filter(Boolean)

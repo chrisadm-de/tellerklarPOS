@@ -1998,7 +1998,12 @@ async function viewSales() {
   const attentionSales = all.filter((x) => x.status === 'refused');
   const nAttention = attentionSales.length;
   const attentionDishes = [...new Set(attentionSales.flatMap((x) => x.unmatchedDishes || []))];
-  const nReview = all.filter((x) => x.review && x.review.length).length;
+  // Two different things worth a look; they are counted and worded apart so the
+  // summary never claims a price change that did not happen.
+  const priceReviewOf = (x) => (x.review || []).filter((r) => r.type === 'PRICE_CHANGED');
+  const closedDayReviewOf = (x) => (x.review || []).filter((r) => r.type === 'SOLD_ON_CLOSED_DAY');
+  const nReview = all.filter((x) => priceReviewOf(x).length).length;
+  const nClosedDay = all.filter((x) => closedDayReviewOf(x).length).length;
   const rep = dayReport(all, await orders.all(), undefined, restaurantZone());
   const rfs = await refunds.all();
   const books = dayBooks({ sales: all, refunds: rfs, expenses: await expenses.all(), timeZone: restaurantZone() });
@@ -2019,6 +2024,7 @@ async function viewSales() {
     ${S.pending ? `<div class="note warn" role="status">${S.pending} sale${S.pending > 1 ? 's' : ''} saved on this phone, not on the server yet.</div>` : ''}
     ${nAttention ? `<div class="note bad" role="status" lang="${matchLanguage()}">${esc(matchText(nAttention === 1 ? 'refusedOne' : 'refusedOther', { count: nAttention }))}${attentionDishes.length ? ` ${esc(matchText('attention', { names: attentionDishes.slice(0, 6).join(', ') + (attentionDishes.length > 6 ? '…' : '') }))}` : ''}</div>` : ''}
     ${nReview ? `<div class="note warn" role="status">${nReview} sale${nReview > 1 ? 's were' : ' was'} recorded at a price that differs from the server's menu. Open to see which.</div>` : ''}
+    ${nClosedDay ? `<div class="note warn" role="status">${nClosedDay} sale${nClosedDay > 1 ? 's were' : ' was'} recorded into a day that was already closed, so the day's report does not include ${nClosedDay > 1 ? 'them' : 'it'}. Open to see which.</div>` : ''}
     <div class="mt">${
       all
         .map(
@@ -2043,7 +2049,8 @@ async function viewSales() {
                ${menuMatchPicker(s)}
                <button class="btn line block mt" id="aside">${esc(s.refusedCode === 'MENU_MISMATCH' ? matchText('aside') : 'Set aside (keep a copy here)')}</button>` : ''}
              ${s.status === 'dismissed' ? `<div class="note">${esc(matchText('asideNote', { date: transactionTime(s.dismissedAt) }))}</div><button class="btn line block mt" id="retry">${esc(matchText('retry'))}</button>` : ''}
-             ${s.review && s.review.length ? `<div class="note warn"><b>Recorded at the price shown on this phone</b><br>${s.review.map((r) => `${esc(r.name)}: charged ${billMoney(s, r.phonePrice)}, server menu now ${billMoney(s, r.serverPrice)}`).join('<br>')}<br><small>The customer paid what the phone showed, so the receipt was not changed. The server order carries a review note.</small></div>` : ''}
+             ${priceReviewOf(s).length ? `<div class="note warn"><b>Recorded at the price shown on this phone</b><br>${priceReviewOf(s).map((r) => `${esc(r.name)}: charged ${billMoney(s, r.phonePrice)}, server menu now ${billMoney(s, r.serverPrice)}`).join('<br>')}<br><small>The customer paid what the phone showed, so the receipt was not changed. The server order carries a review note.</small></div>` : ''}
+             ${closedDayReviewOf(s).length ? `<div class="note warn"><b>Recorded into a day that was already closed</b><br>${closedDayReviewOf(s).map((r) => `${esc(r.businessDate)} &middot; ${r.closing === 'CASH' ? 'cash count written' : `inside a locked ${esc(String(r.periodKind || '').toLowerCase())} closing`}`).join('<br>')}<br><small>The money is on the books and the sale is real, but that day's closing and Z-report were written before it arrived, so its figures do not include it.</small></div>` : ''}
              ${s.customer ? `<p class="mute">For ${esc([s.customer.name, s.customer.phone].filter(Boolean).join(' · '))}</p>` : ''}${s.staffName ? `<p class="mute">Taken by ${esc(s.staffName)}</p>` : ''}
              ${s.items.map((i) => `<div class="tot"><span>${i.quantity} &times; ${esc(i.name)}</span><span>${billMoney(s, i.price * i.quantity)}</span></div>`).join('')}
              ${s.bill.serviceCharge ? `<div class="tot"><span>Service charge (optional)</span><span>${billMoney(s, s.bill.serviceCharge)}</span></div>` : ''}

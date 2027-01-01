@@ -1,6 +1,7 @@
 import { AllergensModule } from '../modules/allergens/allergens.module';
 import { Module } from '@nestjs/common';
 import { BranchAccessService } from '../common/services/branch-access.service';
+import { BranchTimeService } from '../common/services/branch-time.service';
 import { OrdersModule } from '../modules/orders/orders.module';
 import { StandaloneController } from './standalone.controller';
 import { StandaloneReservationsService } from './standalone-reservations.service';
@@ -15,6 +16,7 @@ import { StandaloneService } from './standalone.service';
     StandaloneBooksService,
     StandaloneReservationsService,
     BranchAccessService,
+    BranchTimeService,
   ],
 })
 export class StandaloneModule {}
