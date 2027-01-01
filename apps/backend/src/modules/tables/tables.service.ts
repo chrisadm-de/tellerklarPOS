@@ -17,6 +17,8 @@ import type {
   TableStatusDto,
   TableUpdateDto,
 } from '@tellerklar-restaurant/types';
+import { permissionSatisfied } from '@tellerklar-restaurant/types';
+import { AuditService } from '../../audit/audit.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RealtimeGateway } from '../../realtime/realtime.gateway';
 
@@ -25,6 +27,7 @@ export class TablesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly realtime: RealtimeGateway,
+    private readonly audit: AuditService,
   ) {}
 
   /** Service view hides inactive floors and tables the active layout leaves out; the editor sees all. */
@@ -328,6 +331,7 @@ export class TablesService {
     id: string,
     status: TableStatusDto,
     assignedWaiterId?: string,
+    actor?: { id: string; permissions: readonly string[] },
   ) {
     await this.assertTableInBranch(branchId, id);
     // A table with an unpaid bill cannot be marked free/reserved/cleaning by
@@ -344,15 +348,40 @@ export class TablesService {
         );
       }
     }
+    // Setting a table free closes its live guest session, which kills the QR the
+    // guests are ordering with mid-meal. That is a real action against real
+    // people, so it is audited and it needs the session permission: `tables.view`
+    // + `orders.edit` was enough before, and a waiter hitting "Available" on the
+    // wrong tile ended someone's meal with no trace (C19).
     if (status === 'AVAILABLE') {
-      await this.prisma.tableSession.updateMany({
+      const live = await this.prisma.tableSession.findFirst({
         where: { tableId: id, status: 'ACTIVE' },
-        data: {
-          status: 'CLOSED',
-          closedAt: new Date(),
-          closedReason: 'Table set free',
-        },
+        select: { id: true },
       });
+      if (live) {
+        if (actor && !permissionSatisfied(actor.permissions, 'table.session')) {
+          throw new ConflictException(
+            'This table has guests ordering right now. Closing their session needs the table-session permission.',
+          );
+        }
+        await this.prisma.tableSession.updateMany({
+          where: { tableId: id, status: 'ACTIVE' },
+          data: {
+            status: 'CLOSED',
+            closedAt: new Date(),
+            closedReason: 'Table set free',
+          },
+        });
+        if (actor) {
+          await this.audit.record({
+            userId: actor.id,
+            action: 'table_session.closed',
+            entity: 'Table',
+            entityId: id,
+            metadata: { reason: 'Table set free from the floor plan' },
+          });
+        }
+      }
     }
     const table = await this.prisma.table.update({
       where: { id },

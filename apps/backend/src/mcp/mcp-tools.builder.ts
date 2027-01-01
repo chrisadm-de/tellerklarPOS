@@ -1569,6 +1569,8 @@ export class McpToolsBuilder {
               branchId,
               args.string('tableId'),
               status as never,
+              undefined,
+              actor,
             ),
           );
         },

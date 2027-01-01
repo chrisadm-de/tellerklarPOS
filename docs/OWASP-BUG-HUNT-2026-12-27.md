@@ -1,6 +1,6 @@
 # OWASP bug hunt — 27 December 2026
 
-<!-- qms: id=QMS-22 version=1.7 stand=2027-01-01 autor=OpenClaw freigabe=offen naechste-pruefung=2027-06-27 -->
+<!-- qms: id=QMS-22 version=1.8 stand=2027-01-01 autor=OpenClaw freigabe=offen naechste-pruefung=2027-06-27 -->
 
 **Reviewed commit:** `cd3b63f8` (`master`). **Scope:** `apps/backend/src` (~87k lines) and
 `apps/web/{app,components,lib,hooks}` (~56k lines). **Method:** 12 parallel read-only
@@ -103,6 +103,8 @@ in the same branch.
 | C15 | The GHCR manifest check now has three states: published / building / unknown. Unknown no longer reads as "exists" and no longer claims "up to date". | `update.service.ts` + UI badge | n/a — state machine; the old code collapsed null into "exists" |
 | C16 | The tar scan now reads the whole stream: it requires the end-of-archive marker to be a full pair of zero blocks, refuses a lone block when a header follows, refuses real bytes after the marker, and refuses an archive that ends without one. | `safe-tar.spec.ts` (3 new) | yes — all 3 fail when the scan stops at the first zero block again |
 | C17 | An offline sale dated into a business day that already has a cash count, or sits inside a locked month/year, is recorded and flagged `SOLD_ON_CLOSED_DAY` (response field plus a review note on the order), so the day it is missing from is visible. | `closed-day.spec.ts` (5 tests) + `standalone.e2e-spec.ts` (2 tests) | partly — the unit tests pin the lookup; the e2e pair needs `STANDALONE_E2E=1` and a database |
+| C18 | Payroll is its own permission (`payroll.manage`): the 12 routes that read salary data — pay profiles, runs, slips, CSV — moved off `staff.manage`, and rostering stayed on it. A person's own slips are readable without any payroll permission via `GET /hr/payroll/mine`, which closes the "ask a manager" gap the finding names. | `security-c18-c19.spec.ts` (5 tests) | yes — the route-permission test fails with the decorators left on `staff.manage` |
+| C19 | Setting a table free while a guest session is live now needs `table.session` and writes a `table_session.closed` audit row with the reason. A table without a live session is unchanged, as is the route's own `tables.view`+`orders.edit` gate, since floor staff legitimately clear tables. | `security-c18-c19.spec.ts` (4 tests) | yes — 2 fail when the service closes the session inline again |
 
 **A defect found by the fix, not by the hunt:** the first version of the V1 guard still
 let a peer push blank an existing account's password. `sync_clean_row` strips
@@ -160,6 +162,23 @@ and real exactly where it matters.
 C17 was accurate as filed. The 90-day window in `sold-at.ts` is there for a good reason
 (a phone can be offline for weeks, and the money is real), so the fix records the sale
 rather than refusing it, and flags it.
+
+### C18-C19: the permission was not the whole story
+
+C18 was accurate. The split also gave the finding's second half a home: a plain
+staff member had no self-service route for their own slip, so "ask a manager" was
+the only path — and that manager could see everyone's. `GET /hr/payroll/mine`
+returns only the caller's own FINALIZED/PAID lines. Deliberately not DRAFT: a
+draft number shown as a payslip promises money the books have not committed to.
+
+C19's permission half is weaker than the finding implies. Waiters already hold
+`table.session` **and** the `tables.view`+`orders.edit` pair, so changing the
+route's permission would not stop the waiter in the finding's own scenario — it
+would only break floor staff clearing tables. What was actually missing is the
+audit trail and the check on the *forced session close* inside the service. That
+is what changed: a live session is now closed only for a `table.session` holder
+and always leaves a `table_session.closed` row with its reason. The permission on
+the route stays as it is, on purpose.
 
 ### C7-C15: two findings corrected while fixing them
 

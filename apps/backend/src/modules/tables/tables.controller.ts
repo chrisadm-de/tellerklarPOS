@@ -319,6 +319,7 @@ export class TablesController {
       id,
       body.status,
       body.assignedWaiterId,
+      user,
     );
   }
 

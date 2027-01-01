@@ -48,8 +48,9 @@ function setup() {
   const findMany = jest.fn(() => Promise.resolve(structuredClone(floors)));
   const prisma = { floor: { findMany } };
   const realtime = { emit: jest.fn() };
+  const audit = { record: jest.fn(() => Promise.resolve()) };
   return {
-    svc: new TablesService(prisma as never, realtime as never),
+    svc: new TablesService(prisma as never, realtime as never, audit as never),
     findMany,
   };
 }
