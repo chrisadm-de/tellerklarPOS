@@ -4,13 +4,24 @@ name: Dependabot security auto-merge
 # CI check has run and every check has passed. A PR with no CI, any failing
 # check, or a major bump is left open for manual review. Nothing from the PR is
 # checked out or executed here.
+#
+# Trigger history: this ran on `pull_request_target` and failed to start 25 out
+# of 25 times since 2026-12-27 — no jobs, no logs, so no diagnosable cause. The
+# same period shows `pull_request` starting normally in this repository (43
+# successes), so the event is the differentiator. `pull_request` is also the
+# documented trigger for this exact task, and it removes the classic
+# pull_request_target footgun: no secret with write access is handed to a run
+# whose contents come from a branch. The actor gate below keeps it to Dependabot.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize]
 
+# `checks: read` is required and was missing: naming any scope here sets every
+# unnamed scope to none, and the wait loop reads statusCheckRollup.
 permissions:
   contents: write
   pull-requests: write
+  checks: read
 
 concurrency:
   group: dependabot-auto-merge-${{ github.event.pull_request.number }}
@@ -22,7 +33,7 @@ jobs:
       github.event.pull_request.user.login == 'dependabot[bot]' &&
       github.event.pull_request.base.ref == github.event.repository.default_branch
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 50
     steps:
       - id: meta
         # dependabot/fetch-metadata v2.4.0, pinned to a commit
@@ -37,8 +48,24 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
         run: |
-          sleep 90  # let CI workflows register on the PR
-          for i in $(seq 1 60); do
+          # Phase 1 — wait for CI to register. Checks arrive a couple of minutes
+          # after the PR is opened; the old loop slept a fixed 90 s and then
+          # treated an empty rollup as "no CI", which could fire while the real
+          # suite was still queueing. Polling for the first check instead of a
+          # fixed sleep removes that guess.
+          registered=0
+          for _ in $(seq 1 40); do
+            n=$(gh pr view "$PR" --repo "$REPO" --json statusCheckRollup --jq '.statusCheckRollup | length')
+            if [ "${n:-0}" -gt 0 ]; then registered=1; break; fi
+            sleep 15
+          done
+          if [ "$registered" -eq 0 ]; then
+            gh pr comment "$PR" --repo "$REPO" --body "Security auto-merge skipped: no CI check ran on this PR after 10 minutes, so there is nothing to gate the merge. Review and merge manually."
+            exit 0
+          fi
+
+          # Phase 2 — wait for every check to finish, then decide.
+          for _ in $(seq 1 70); do
             rollup=$(gh pr view "$PR" --repo "$REPO" --json statusCheckRollup --jq '.statusCheckRollup')
             failed=$(jq '[.[] | select(((.conclusion // "") | IN("FAILURE","TIMED_OUT","CANCELLED","ACTION_REQUIRED","STARTUP_FAILURE")) or ((.state // "") | IN("FAILURE","ERROR")))] | length' <<<"$rollup")
             pending=$(jq '[.[] | select(((.status // "COMPLETED") != "COMPLETED") or ((.state // "") == "PENDING"))] | length' <<<"$rollup")
@@ -50,10 +77,6 @@ jobs:
             fi
             if [ "$pending" -eq 0 ] && [ "$passed" -gt 0 ]; then
               gh pr merge "$PR" --repo "$REPO" --squash --delete-branch
-              exit 0
-            fi
-            if [ "$pending" -eq 0 ] && [ "$i" -ge 10 ]; then
-              gh pr comment "$PR" --repo "$REPO" --body "Security auto-merge skipped: no passing CI check ran on this PR, so there is nothing to gate the merge. Review and merge manually."
               exit 0
             fi
             sleep 30
