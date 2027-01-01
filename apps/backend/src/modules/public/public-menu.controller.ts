@@ -27,6 +27,11 @@ import { PublicMenuService } from './public-menu.service';
 export class PublicMenuController {
   constructor(private readonly publicMenuService: PublicMenuService) {}
 
+  // The guest page polls this every 15 s, so 4/min is one device's floor; 60
+  // leaves room for a dining room behind one NAT address while still bounding
+  // a scraper to 1 req/s. The finding named this route as the only unthrottled
+  // public one — two neighbours below were unthrottled as well.
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Get('menu/:qrToken')
   getMenu(@Param('qrToken') qrToken: string) {
     return this.publicMenuService.getMenuByQrToken(qrToken);
@@ -103,6 +108,8 @@ export class PublicMenuController {
     );
   }
 
+  // Polled once per page load, not on a timer.
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Get('menu/:qrToken/session')
   sessionState(
     @Param('qrToken') qrToken: string,
@@ -111,6 +118,9 @@ export class PublicMenuController {
     return this.publicMenuService.sessionState(qrToken, sessionToken);
   }
 
+  // Polled every 8 s (7.5/min per device), the highest-frequency guest call, so
+  // its ceiling is the loosest of the three.
+  @Throttle({ default: { limit: 120, ttl: 60_000 } })
   @Get('menu/:qrToken/status')
   getStatus(
     @Param('qrToken') qrToken: string,
