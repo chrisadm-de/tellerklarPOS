@@ -1243,6 +1243,137 @@ rest is recorded with severity and reachability.
   e2e 11/11, `tsc --noEmit` clean for `apps/backend` and `apps/web`, `eslint` clean on
   every touched file, and the full migration chain applies to an empty database.
 
+### 2027-01-01
+
+**The dependency audit gate turned red on its own**
+
+CI run 53125786291 on `master` (`ebe9edd0`) failed in "Dependency audit
+(production)". That commit only touched a POS layout file, so nothing in it
+caused the failure: eight advisories were published on 2026-12-30 and
+2026-12-31, after the lockfile was last resolved, and the gate went red by
+itself. Four overrides were raised.
+
+- `pnpm-workspace.yaml` — `ws` `^8.23.0` → `^8.23.4`
+  (GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr need ≥8.23.2; GHSA-8862-65x6-997w,
+  GHSA-25qv-j4h4-x525 need ≥8.23.4), `js-yaml` `^4.3.2` → `^4.3.3`
+  (GHSA-2xrw-5p2q-h55j), `glob` `^14.0.2` → `^15.0.14`
+  (GHSA-c2rc-mfgr-7g6v, GHSA-hp5p-9wvv-f553 close at 14.0.9, but
+  GHSA-ph72-6qx5-m2gq needs ≥15.0.5, so a patch to 14.0.9 would have left the
+  gate red), and `hono` `^4.13.16` → `^4.13.26` (GHSA-fchq-xxfc-3c5m, low and
+  below the gate's threshold, fixed while there).
+- `pnpm-lock.yaml` — re-resolved. `archiver-utils` declares `glob ^10.0.0` and
+  the override deliberately leaves that declared range; this was checked rather
+  than assumed — `archiver-utils` resolves glob 15.0.20, an exceljs workbook
+  and an archiver zip both round-trip in-process, and the report/backup suites
+  and the full backend run pass.
+- Verified: `pnpm audit --prod --audit-level moderate` exits 0, backend 1190
+  passed, web 153 passed, typecheck and lint clean on both apps.
+
+**OWASP pass 2026-12-27: findings C16 and C17**
+
+- `apps/backend/src/backup/safe-tar.ts` — the archive scan accepted the first
+  end-of-archive zero block as the end. tar writes two, and the extractor is a
+  separate `tar -xzf` over the same stream, so an archive ending in a single
+  zero block followed by a second gzip member passed the scan. Measured both
+  ways: GNU tar 1.35 stops and extracts nothing, BusyBox tar 1.37 warns "A lone
+  zero block", carries on, and writes the second member's symlink to disk — and
+  the production image is `node:22-alpine`, i.e. BusyBox. The scan now requires
+  a full pair of zero blocks, refuses a lone block when a header follows,
+  refuses real bytes after the marker, and refuses an archive that ends without
+  one. The finding's stated mechanism ("stops at the first end-of-archive block
+  of the first gzip member") needed correcting: `createGunzip` decompresses
+  concatenated members as one stream, verified by round-tripping two gzipped
+  buffers, so "the first gzip member" is no boundary for the scanner — the
+  block *count* is what differed.
+- `apps/backend/src/standalone/closed-day.ts`, `standalone.service.ts`,
+  `standalone.schema.ts`, `standalone.module.ts` — an offline sale may be up to
+  90 days old when it syncs, so it can land in a business day whose cash count
+  and Z-report were already written. The sale is recorded (the money is real)
+  and flagged `SOLD_ON_CLOSED_DAY` when its business day has a `CashClosing` or
+  sits inside a locked `PeriodClosing`. The flag goes to the phone's existing
+  review array and into the order's review note. The business day comes from
+  the branch zone, not UTC — the same trap C2 hit in the DSFinV-K export — and
+  the zone is fetched once per batch rather than once per sale.
+  `SaleReviewFlag` is now a union so the closed-day flag gets its own sentence
+  instead of borrowing "charged at a different price".
+- `mobile/www/pos/pos.js` — renders the new flag as its own block.
+- `docs/OWASP-BUG-HUNT-2026-12-27.md` — C16 and C17 marked fixed, with the
+  C16 correction recorded (header now `version=1.7`).
+- Tests: `src/backup/safe-tar.spec.ts` (3 new),
+  `src/standalone/closed-day.spec.ts` (5 new), and 2 new cases in
+  `test/standalone.e2e-spec.ts`. Red-proven: the 3 tar tests fail against the
+  previous scanner, the 2 e2e cases fail when the flag is not raised.
+- Verified: backend 1198 passed / 13 skipped, e2e 669 passed against real
+  Postgres (the two new cases included — 667 before), mobile 150 passed,
+  typecheck and lint clean.
+
+**OWASP pass 2026-12-27: findings C18 and C19**
+
+- `packages/types/src/permissions.ts` — new `payroll.manage`, held by
+  `RESTAURANT_MANAGER` in the default bundle. Salary data is not rostering:
+  before this, `staff.manage` covered both, so anyone who could plan shifts
+  could download every colleague's salary slip.
+- `apps/backend/src/modules/hr/hr.controller.ts` — the twelve routes that touch
+  pay (pay profiles, runs, slip, CSV) moved from `staff.manage` to
+  `payroll.manage`; shifts, leave and leave decisions stay on `staff.manage`
+  unchanged. New `GET /v1/hr/payroll/mine` returns the caller's own slips with
+  no payroll permission and no branch parameter, closing the "ask a manager who
+  can see everyone's" gap the finding names. Declared *above* `payroll/:id`,
+  because Nest matches in declaration order and the id route would otherwise
+  swallow `mine` and refuse the caller it was built for.
+- `apps/backend/src/modules/hr/hr.service.ts` — `ownSlips()`; deliberately only
+  `FINALIZED` and `PAID` runs, since a draft figure shown as a payslip promises
+  money the books have not committed to.
+- `apps/backend/src/permissions/permissions-sync.service.ts` — backfills the new
+  key to `RESTAURANT_MANAGER` only, the role that already held `staff.manage`.
+  Not to `WAITER`/`CASHIER`, who never had payroll. `OWNER` and `ADMINISTRATOR`
+  are covered by the existing `ALWAYS_FULL_ACCESS_ROLES` rule.
+- `apps/web/app/(dashboard)/team/page.tsx` — the payroll tab is gated on the new
+  key, so a rostering-only manager sees it disappear rather than opening it into
+  a wall of 403s.
+- `apps/backend/src/modules/tables/tables.service.ts`,
+  `tables.controller.ts`, `src/mcp/mcp-tools.builder.ts` — setting a table to
+  `AVAILABLE` closes its live guest session and kills the ordering QR. The
+  finding's permission half needed qualifying: waiters already hold
+  `table.session` *as well as* the route's `tables.view`+`orders.edit`, so
+  moving the route's permission would not have stopped the waiter in the
+  finding's own scenario, only broken floor staff clearing paid tables. What was
+  missing is the audit trail and a check on the forced close inside the service:
+  a live session now closes only for a `table.session` holder, and every forced
+  close writes a `table_session.closed` audit row with its reason. The route's
+  own permission is deliberately unchanged. Both callers pass the actor.
+- `apps/backend/src/modules/security-c18-c19.spec.ts` — 9 tests over both
+  findings: route permissions, the permission split, the default bundles, the
+  self-service route, the forced-close refusal, its audit row, and the
+  no-session case.
+- `apps/backend/src/modules/tables/table-qr-token-exposure.spec.ts` — updated
+  for the service's new audit dependency.
+- `docs/OWASP-BUG-HUNT-2026-12-27.md` — C18 and C19 marked fixed, with C19's
+  correction recorded (header now `version=1.8`).
+- Red-proven: the route-permission test fails with the decorators left on
+  `staff.manage`; 2 of the 4 C19 tests fail when the service closes the session
+  inline again.
+- Verified: backend 1207 passed / 13 skipped, web 153 passed, mobile 150 passed,
+  e2e 669 passed against real Postgres, typecheck and lint clean on backend and
+  web.
+
+**A regression this work caused, and the fix**
+
+- `apps/web/e2e/csp-fixtures.mjs` — CI run 53162664804 failed in "Production CSP
+  browser regressions". The CSP test opens `/team?tab=payroll` and prints a
+  salary slip; the tab is now gated on `payroll.manage`, and the synthetic
+  fixture user is an `OWNER` whose permission list is written by hand rather
+  than derived from `DEFAULT_ROLE_PERMISSIONS`, so it never picked the key up.
+  The tab disappeared and the click on "Finalized" timed out. The one list
+  needed the key; the `/team` nav entry stays on `staff.manage` on purpose,
+  since the payroll tab is what moved.
+- Verified: the `Build` job passes again, all seven CI jobs green on the branch.
+
+These six commits sit on three stacked branches, not yet on `master`, because
+the audit gate fails without the dependency fix beneath them: #2 (the overrides),
+#3 (C16/C17), #4 (C18/C19). Each was written to be rebased onto `master` once
+the one below it lands.
+
 ## Unchanged from upstream
 
 - `LICENSE` — the AGPL-3.0 text is byte-identical to the canonical version from
