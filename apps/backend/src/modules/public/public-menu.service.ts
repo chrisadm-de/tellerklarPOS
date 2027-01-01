@@ -162,14 +162,36 @@ export class PublicMenuService {
             'A duplicate order is still being created. Try again shortly.',
           );
         }
-        await this.prisma.publicOrderKey.delete({ where: { id: seen.id } });
+        // Recycle only the exact row that was inspected. A plain delete by id
+        // is a check-then-act race: the winner can confirm the key (write the
+        // real order id) between the check above and this line, and the delete
+        // would then remove a CONFIRMED key — so the retry that follows no
+        // longer sees the order and creates a second one (C21). Matching the
+        // placeholder value as well makes the delete a no-op once the row has
+        // either been confirmed or recycled by someone else.
+        const recycled = await this.prisma.publicOrderKey.deleteMany({
+          where: { id: seen.id, orderId: seen.orderId },
+        });
+        if (recycled.count === 0) {
+          const now = await this.prisma.publicOrderKey.findUnique({ where });
+          // Confirmed in the meantime: answer as the duplicate it now is.
+          if (now && !now.orderId.startsWith('pending:')) return null;
+          // Gone or replaced by a fresh placeholder: try to claim again.
+        }
       }
     }
     throw new ConflictException('Could not claim this order request');
   }
 
+  /**
+   * Fills in the real order id. Deliberately an updateMany: the order already
+   * exists at this point, so a row that vanished (recycled as stale by a
+   * concurrent retry) must not turn a successful order into an error for the
+   * guest. Losing the key only costs idempotency for a later retry, never the
+   * order.
+   */
   private async confirmKey(id: string, orderId: string) {
-    await this.prisma.publicOrderKey.update({
+    await this.prisma.publicOrderKey.updateMany({
       where: { id },
       data: { orderId },
     });

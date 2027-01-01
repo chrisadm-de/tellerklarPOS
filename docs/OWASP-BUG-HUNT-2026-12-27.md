@@ -1,6 +1,6 @@
 # OWASP bug hunt — 27 December 2026
 
-<!-- qms: id=QMS-22 version=1.8 stand=2027-01-01 autor=OpenClaw freigabe=offen naechste-pruefung=2027-06-27 -->
+<!-- qms: id=QMS-22 version=1.9 stand=2027-01-01 autor=OpenClaw freigabe=offen naechste-pruefung=2027-06-27 -->
 
 **Reviewed commit:** `cd3b63f8` (`master`). **Scope:** `apps/backend/src` (~87k lines) and
 `apps/web/{app,components,lib,hooks}` (~56k lines). **Method:** 12 parallel read-only
@@ -105,6 +105,8 @@ in the same branch.
 | C17 | An offline sale dated into a business day that already has a cash count, or sits inside a locked month/year, is recorded and flagged `SOLD_ON_CLOSED_DAY` (response field plus a review note on the order), so the day it is missing from is visible. | `closed-day.spec.ts` (5 tests) + `standalone.e2e-spec.ts` (2 tests) | partly — the unit tests pin the lookup; the e2e pair needs `STANDALONE_E2E=1` and a database |
 | C18 | Payroll is its own permission (`payroll.manage`): the 12 routes that read salary data — pay profiles, runs, slips, CSV — moved off `staff.manage`, and rostering stayed on it. A person's own slips are readable without any payroll permission via `GET /hr/payroll/mine`, which closes the "ask a manager" gap the finding names. | `security-c18-c19.spec.ts` (5 tests) | yes — the route-permission test fails with the decorators left on `staff.manage` |
 | C19 | Setting a table free while a guest session is live now needs `table.session` and writes a `table_session.closed` audit row with the reason. A table without a live session is unchanged, as is the route's own `tables.view`+`orders.edit` gate, since floor staff legitimately clear tables. | `security-c18-c19.spec.ts` (4 tests) | yes — 2 fail when the service closes the session inline again |
+| C20 | Three routes, not one: `menu/:qrToken`, `menu/:qrToken/session` and `menu/:qrToken/status` all lacked `@Throttle` and inherited the 300/min bucket meant for a signed-in staff client. Now 60/60/120 per minute, sized from what the guest page actually does (menu polled every 15 s, status every 8 s) so a dining room behind one NAT address still fits while a scraper is bounded. | `public-hardening-c20-c21.spec.ts` (5 tests) | yes — all 5 fail with the decorators removed |
+| C21 | The stale-placeholder recycle is now conditional on the placeholder value it inspected (`deleteMany where {id, orderId}`), so a key the winner confirmed in between is left alone and the retry resolves to the existing order. `confirmKey` uses `updateMany` so a row recycled mid-flight cannot turn a created order into an error for the guest. | `public-hardening-c20-c21.spec.ts` (3 tests) | yes — all 3 fail with the bare-id delete restored |
 
 **A defect found by the fix, not by the hunt:** the first version of the V1 guard still
 let a peer push blank an existing account's password. `sync_clean_row` strips
